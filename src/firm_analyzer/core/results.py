@@ -197,6 +197,10 @@ def firm_record(category_id: str, category_name: str, firm_dir: Path) -> dict:
         "webpage": url,
         "webpage_confidence": (webpage.get("confidence") or "") if url else "",
         "segmented": segmentation is not None,
+        # When and how the summary was researched; empty for summaries written
+        # before summary.md carried these header lines.
+        "researched_at": header.fields.get("Researched", ""),
+        "research_method": header.fields.get("Method", ""),
     }
     record.update(seg.segmentation_columns(segmentation or {}))
     return record

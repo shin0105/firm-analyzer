@@ -200,3 +200,106 @@ def test_columns_are_flat_scalars(taxonomy):
     columns = seg.segmentation_columns(segmentation)
     assert columns["verticals"] == "ai_ml|genai_llm"
     assert all(isinstance(value, str) for value in columns.values())
+
+
+# --- 사람인 업종 axis (job_industry) ----------------------------------------
+
+def test_job_industry_tree_mirrors_saramin(taxonomy):
+    block = taxonomy["job_industry"]
+    assert block["source"].startswith("https://www.saramin.co.kr/")
+    assert block["captured_at"]
+    names = {g["name"] for g in seg.job_industry_groups(taxonomy)}
+    assert {"IT·웹·통신", "제조·화학", "의료·제약·복지", "기관·협회", "교육업"} <= names
+    assert "mfg_semi_optics_lcd" in seg.job_industry_sub_ids(taxonomy, "manufacturing_chem")
+
+
+def test_job_industry_ids_are_unique(taxonomy):
+    groups = seg.job_industry_group_ids(taxonomy)
+    subs = [s["id"] for g in seg.job_industry_groups(taxonomy) for s in g.get("subs") or []]
+    assert len(groups) == len(set(groups))
+    assert len(subs) == len(set(subs)), "duplicate 사람인 sub id in taxonomy.yml"
+
+
+def test_digest_and_contract_include_job_industry(taxonomy):
+    digest = seg.taxonomy_digest(taxonomy)
+    assert "사람인 업종" in digest
+    assert "it_solution_si" in digest
+    assert "registered_industry" in digest  # the KSIC-is-evidence-only rule
+    contract = seg.output_contract(taxonomy)
+    assert '"job_industry"' in contract
+    assert '"registered_industry"' in contract
+
+
+def test_valid_job_industry_passes_through(taxonomy):
+    result = seg.validate_segmentation(
+        {"job_industry": {"group": "manufacturing_chem", "sub": "mfg_semi_optics_lcd"},
+         "confidence": {"job_industry": "high"},
+         "registered_industry": " 기타 공학 연구개발업 ",
+         "researched_at": "2026-11-14T23:50:00+09:00",
+         "method_version": "deep-research-v1"},
+        taxonomy,
+    )
+    assert result["job_industry"] == {"group": "manufacturing_chem", "sub": "mfg_semi_optics_lcd"}
+    assert result["confidence"]["job_industry"] == "high"
+    assert result["registered_industry"] == "기타 공학 연구개발업"
+    assert result["researched_at"] == "2026-11-14T23:50:00+09:00"
+    assert result["method_version"] == "deep-research-v1"
+
+
+def test_job_industry_group_is_recovered_from_a_valid_sub(taxonomy):
+    result = seg.validate_segmentation({"job_industry": {"sub": "med_pharma_bio"}}, taxonomy)
+    assert result["job_industry"] == {"group": "medical_pharma_welfare", "sub": "med_pharma_bio"}
+    flat = seg.validate_segmentation({"job_industry": "it_security"}, taxonomy)
+    assert flat["job_industry"] == {"group": "it_web_telecom", "sub": "it_security"}
+
+
+def test_job_industry_sub_from_another_group_is_dropped(taxonomy):
+    result = seg.validate_segmentation(
+        {"job_industry": {"group": "it_web_telecom", "sub": "mfg_semi_optics_lcd"}}, taxonomy
+    )
+    assert result["job_industry"] == {"group": "it_web_telecom", "sub": None}
+
+
+def test_invented_or_missing_job_industry_becomes_unknown(taxonomy):
+    for raw in ({"group": "우주항공상사", "sub": "x"}, None, 42):
+        result = seg.validate_segmentation({"job_industry": raw}, taxonomy)
+        assert result["job_industry"] == {"group": "unknown", "sub": None}
+        assert result["confidence"]["job_industry"] == "low"
+
+
+def test_validation_is_idempotent_with_provenance(taxonomy):
+    """A saved segmentation.json must survive re-validation unchanged."""
+    first = seg.validate_segmentation(
+        {"job_industry": {"group": "it_web_telecom", "sub": "it_solution_si"},
+         "sector": "ict_software", "subsector": "data_ai_solution", "verticals": ["ai_ml"],
+         "business_model": "b2b_solution", "value_chain": "system_integration",
+         "confidence": "medium", "evidence": {"job_industry": "기업 고객에 AI 솔루션을 판매한다."},
+         "researched_at": "2026-11-14T23:50:00+09:00", "method_version": "deep-research-v1"},
+        taxonomy,
+    )
+    assert seg.validate_segmentation(first, taxonomy) == first
+
+
+def test_taxonomy_without_job_industry_still_works(taxonomy):
+    stripped = {k: v for k, v in taxonomy.items() if k != "job_industry"}
+    assert not seg.has_job_industry(stripped)
+    result = seg.validate_segmentation({"sector": "finance"}, stripped)
+    assert "job_industry" not in result
+    assert "job_industry" not in result["confidence"]
+    assert '"job_industry"' not in seg.output_contract(stripped)
+
+
+def test_job_industry_renders_and_flattens(taxonomy):
+    segmentation = seg.validate_segmentation(
+        {"job_industry": {"group": "manufacturing_chem", "sub": "mfg_semi_optics_lcd"},
+         "sector": "semiconductor_hardware", "registered_industry": "기타 공학 연구개발업"},
+        taxonomy,
+    )
+    markdown = seg.segmentation_markdown(segmentation, taxonomy)
+    assert "사람인 업종" in markdown
+    assert "제조·화학" in markdown and "반도체·광학·LCD" in markdown
+    assert "기타 공학 연구개발업" in markdown
+    columns = seg.segmentation_columns(segmentation)
+    assert columns["job_industry_group"] == "manufacturing_chem"
+    assert columns["job_industry_sub"] == "mfg_semi_optics_lcd"
+    assert columns["registered_industry"] == "기타 공학 연구개발업"

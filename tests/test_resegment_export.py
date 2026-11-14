@@ -247,6 +247,25 @@ def test_collect_records_reads_every_folder(results):
     assert alpha["sector"] == "bio_health"
     assert records["베타"]["segmented"] is False
     assert records["베타"]["sector"] == ""
+    # Summaries written before the provenance header lines export empty values.
+    assert alpha["researched_at"] == ""
+    assert alpha["research_method"] == ""
+
+
+def test_collect_records_exports_research_provenance(results):
+    firm_dir = make_firm(results, "general", "델타")
+    text = (firm_dir / "summary.md").read_text(encoding="utf-8")
+    text = text.replace(
+        "**Category:** General\n",
+        "**Category:** General\n"
+        "**Researched:** 2026-11-14 23:50 KST\n"
+        "**Method:** deep-research-v1 (Claude Code, in-session)\n",
+    )
+    (firm_dir / "summary.md").write_text(text, encoding="utf-8")
+
+    record = {r["firm_name"]: r for r in collect_records(results, CATEGORIES)}["델타"]
+    assert record["researched_at"] == "2026-11-14 23:50 KST"
+    assert record["research_method"] == "deep-research-v1 (Claude Code, in-session)"
 
 
 def test_export_csv_bytes_is_excel_friendly(results):

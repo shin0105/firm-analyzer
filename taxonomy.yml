@@ -444,6 +444,134 @@ profile:
     - {id: unknown, name: 불명}
 
 # ---------------------------------------------------------------------------
+# Axis 6 — 사람인 업종 (job-portal industry; single label, 2 levels)
+# ---------------------------------------------------------------------------
+# Where a job seeker browsing 사람인 by 업종 would find this firm. It mirrors
+# 사람인's own industry tree so a label here can be looked up there directly.
+# The tree is coarse for R&D firms (no AI bucket; 반도체 sits with 광학·LCD),
+# which is why it sits beside the sector and vertical axes instead of
+# replacing them. Optional: a taxonomy without this block still loads.
+#
+# Re-capture when 사람인 changes its tree and update `captured_at`; ids are the
+# contract (they end up in CSV columns), names mirror 사람인's wording exactly.
+job_industry:
+  source: https://www.saramin.co.kr/zf_user/jobs/list/industry
+  captured_at: '2026-11-14'
+  groups:
+    - id: it_web_telecom
+      name: IT·웹·통신
+      subs:
+        - {id: it_web_agency, name: 웹에이젼시}
+        - {id: it_portal_content, name: 포털·인터넷·컨텐츠}
+        - {id: it_shopping_mall, name: 쇼핑몰·오픈마켓}
+        - {id: it_network_mobile, name: 네트워크·통신·모바일}
+        - {id: it_hardware, name: 하드웨어·장비}
+        - {id: it_security, name: 정보보안·백신}
+        - {id: it_solution_si, name: 솔루션·SI·ERP·CRM}
+        - {id: it_consulting, name: IT컨설팅}
+        - {id: it_game, name: 게임}
+    - id: manufacturing_chem
+      name: 제조·화학
+      subs:
+        - {id: mfg_electric_electronic, name: 전기·전자·제어}
+        - {id: mfg_petro_chem_energy, name: 석유·화학·에너지}
+        - {id: mfg_food, name: 식품가공·개발}
+        - {id: mfg_semi_optics_lcd, name: 반도체·광학·LCD}
+        - {id: mfg_textile_fashion, name: 섬유·의류·패션}
+        - {id: mfg_environment, name: 환경}
+        - {id: mfg_agri_fishery_mining, name: 농업·어업·광업·임업}
+        - {id: mfg_machinery_auto, name: 기계·설비·자동차}
+        - {id: mfg_furniture_paper, name: 가구·목재·제지}
+        - {id: mfg_ship_aero_space, name: 조선·항공·우주}
+        - {id: mfg_cosmetics, name: 화장품·뷰티}
+        - {id: mfg_metal_materials, name: 금속·재료·철강·요업}
+        - {id: mfg_consumer_goods, name: 생활용품·소비재·사무}
+        - {id: mfg_other, name: 기타제조업}
+    - id: medical_pharma_welfare
+      name: 의료·제약·복지
+      subs:
+        - {id: med_by_specialty, name: 의료(진료과목별)}
+        - {id: med_by_hospital, name: 의료(병원종류별)}
+        - {id: med_pharma_bio, name: 제약·보건·바이오}
+        - {id: med_social_welfare, name: 사회복지}
+    - id: institution_association
+      name: 기관·협회
+      subs:
+        - {id: org_public, name: 정부·공공기관·공기업}
+        - {id: org_association, name: 협회·단체}
+        - {id: org_legal_patent, name: 법률·법무·특허}
+        - {id: org_tax_accounting, name: 세무·회계}
+        - {id: org_research_consulting, name: 연구소·컨설팅·조사}
+    - id: banking_finance
+      name: 은행·금융업
+      subs:
+        - {id: fin_bank_savings, name: 은행·금융·저축}
+        - {id: fin_loan_capital, name: 대출·캐피탈·여신}
+        - {id: fin_other, name: 기타금융}
+        - {id: fin_securities_insurance_card, name: 증권·보험·카드}
+    - id: media_design
+      name: 미디어·디자인
+      subs:
+        - {id: media_press, name: 신문·잡지·언론사}
+        - {id: media_broadcast, name: 방송사·케이블}
+        - {id: media_entertainment, name: 연예·엔터테인먼트}
+        - {id: media_advertising, name: 광고·홍보·전시}
+        - {id: media_film_music, name: 영화·배급·음악}
+        - {id: media_performing_arts, name: 공연·예술·문화}
+        - {id: media_publishing, name: 출판·인쇄·사진}
+        - {id: media_character_animation, name: 캐릭터·애니메이션}
+        - {id: media_design, name: 디자인·설계}
+    - id: sales_distribution
+      name: 판매·유통
+      subs:
+        - {id: retail_by_store, name: 판매(매장종류별)}
+        - {id: retail_by_product, name: 판매(상품품목별)}
+        - {id: retail_trade, name: 유통·무역·상사}
+        - {id: retail_logistics, name: 운송·운수·물류}
+    - id: construction
+      name: 건설업
+      subs:
+        - {id: const_civil, name: 건설·건축·토목·시공}
+        - {id: const_interior, name: 실내·인테리어·조경}
+        - {id: const_env_facility, name: 환경·설비}
+        - {id: const_real_estate, name: 부동산·임대·중개}
+    - id: education
+      name: 교육업
+      subs:
+        - {id: edu_school_university, name: 초중고·대학}
+        - {id: edu_kindergarten, name: 유아·유치원}
+        - {id: edu_materials, name: 교재·학습지}
+        - {id: edu_academy, name: 학원·어학원}
+        - {id: edu_vocational, name: 전문·기능학원}
+    - id: service
+      name: 서비스업
+      subs:
+        - {id: svc_hotel_travel, name: 호텔·여행·항공}
+        - {id: svc_food_beverage, name: 외식업·식음료}
+        - {id: svc_wedding_funeral, name: 웨딩·장례·이벤트}
+        - {id: svc_auto_service, name: AS·카센터·주유}
+        - {id: svc_beauty, name: 뷰티·미용}
+        - {id: svc_facility_security, name: 시설관리·경비·용역}
+        - {id: svc_leisure_sports, name: 레저·스포츠·여가}
+        - {id: svc_rental, name: 렌탈·임대}
+        - {id: svc_other, name: 기타서비스업}
+    - id: unknown
+      name: 판단 불가
+      subs: []
+
+job_industry_rules:
+  - 사람인 업종은 구직자가 사람인에서 업종별로 공고를 찾을 때 이 기업이 놓일 자리다. 기업이 실제로 판매하는 제품·서비스(매출원)로 정한다.
+  - 사업자 등록 업종(한국표준산업분류 명칭, 예 "기타 공학 연구개발업", "응용 소프트웨어 개발 및 공급업")은 registered_industry 에 근거로만 기록하고 라벨로 옮기지 않는다. 연구개발 기업은 등록 업종이 "연구개발업"인 경우가 많아 실제 사업을 가리지 못한다.
+  - 팹리스·반도체 IP·반도체/디스플레이 장비·반도체 소재·광학 부품·이미지센서는 AI 칩이라도 제조·화학 › 반도체·광학·LCD.
+  - 기업에 판매하는 자체 SW 제품·AI 솔루션·SaaS·SI 구축은 IT·웹·통신 › 솔루션·SI·ERP·CRM. 보안 제품·관제는 정보보안·백신, 게임은 게임, 소비자 대상 앱·인터넷 서비스·콘텐츠 플랫폼은 포털·인터넷·컨텐츠, 이커머스 운영은 쇼핑몰·오픈마켓, 통신장비·무선통신·네트워크는 네트워크·통신·모바일, 서버·단말·IoT 기기 등 IT 하드웨어는 하드웨어·장비, 기술 컨설팅만 하면 IT컨설팅.
+  - 신약·바이오·진단·의료기기·CRO/CDMO·디지털헬스는 의료·제약·복지 › 제약·보건·바이오. 진료가 주업인 병원만 의료(병원종류별)·의료(진료과목별).
+  - 금융업 인가를 받아 직접 금융업을 영위하면 은행·금융업, 금융기관에 SW·데이터를 판매하면 IT·웹·통신.
+  - 로봇·자동차·산업기계·설비는 제조·화학 › 기계·설비·자동차, 전기·전자 부품·제어기·전력전자·계측기는 전기·전자·제어, 항공·우주·조선·방산 체계는 조선·항공·우주, 이차전지·화학·에너지 소재는 석유·화학·에너지, 금속·세라믹·신소재는 금속·재료·철강·요업.
+  - 시험·인증·분석 서비스, 수탁 연구, 정부출연연구기관, 리서치·컨설팅은 기관·협회 › 연구소·컨설팅·조사. 특허사무소는 법률·법무·특허.
+  - 대학·대학원은 교육업 › 초중고·대학. 연구실(랩) 단위 조사 결과는 대학 항목 아래에 따로 기록한다.
+  - 대분류는 판단되지만 중분류 근거가 부족하면 sub 는 null 로 두고 confidence 를 low 로 둔다. 대분류조차 판단할 수 없으면 unknown.
+
+# ---------------------------------------------------------------------------
 # Global tie-break rules (injected verbatim into the prompt)
 # ---------------------------------------------------------------------------
 rules:
