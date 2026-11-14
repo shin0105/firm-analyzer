@@ -61,7 +61,8 @@ names the version it was produced with.
    so it is recorded as `registered_industry` evidence and never copied in as the label.
 7. **Write and validate.** Write the files below. `segmentation.json` must be
    unchanged by `validate_segmentation`, which means every id comes from the taxonomy.
-8. **Log the run.** Append one line to `firm_results_deep/RUN_LOG.md`.
+8. **Log the run.** `deep_research_log.py finish`, then `run-log` rebuilds
+   `firm_results_deep/RUN_LOG.md` with one line per firm.
 
 ### Universities (대학원연구기관), per lab
 
@@ -134,6 +135,7 @@ keeps:
 {
   "firm": "<roster name>",
   "researched_at": "2026-11-14T23:50:12+09:00",
+  "completed_at": "2026-11-15T00:05:40+09:00",
   "method_version": "deep-research-v1",
   "model": "claude-opus-5-5",
   "operator": "claude-code-session",
@@ -149,8 +151,21 @@ keeps:
 }
 ```
 
-Timestamps come from the system clock (`TZ=Asia/Seoul date -Iseconds`) at the moment
-of writing. They are never typed by hand.
+`researched_at` is when research on the firm started and `completed_at` when it
+finished. Every timestamp, including each step's `accessed_at`, is written by
+[`scripts/deep_research_log.py`](../scripts/deep_research_log.py) from the system
+clock in KST. None are typed by hand:
+
+```bash
+python3 scripts/deep_research_log.py init    DIR --firm NAME --year 2026 --kind 중소기업 --address ADDR
+python3 scripts/deep_research_log.py saramin DIR --url URL --field 설립일=… --field 업종=…
+python3 scripts/deep_research_log.py step    DIR --action search --target "query" --found "…"
+python3 scripts/deep_research_log.py finish  DIR --disambiguation "…" --gap "…"
+python3 scripts/deep_research_log.py run-log firm_results_deep   # rebuild RUN_LOG.md
+```
+
+`summary.md`'s `**Researched:**` line and `segmentation.json`'s `researched_at` both
+use the `researched_at` that `finish` prints.
 
 ## Known limits
 

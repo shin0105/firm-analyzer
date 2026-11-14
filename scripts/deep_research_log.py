@@ -1,0 +1,197 @@
+#!/usr/bin/env python3
+"""Provenance log for deep-research profiles (docs/DEEP_RESEARCH.md).
+
+Every timestamp in research_log.json comes from this script reading the system
+clock in KST, so no date in a profile is ever typed by hand. Standard library
+only; run it with any Python 3.9+.
+
+    deep_research_log.py now
+    deep_research_log.py init DIR --firm NAME --year 2026 --kind 중소기업 --address ADDR
+    deep_research_log.py step DIR --action search --target "query or url" --found "..."
+    deep_research_log.py saramin DIR --url URL --field 설립일=2018-02-23 --field 업종=...
+    deep_research_log.py finish DIR --disambiguation "..." [--gap "..."]...
+    deep_research_log.py run-log RESULTS_DIR   # rebuild RUN_LOG.md from every log
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+METHOD_VERSION = "deep-research-v1"
+MODEL = "claude-opus-5-5"
+OPERATOR = "claude-code-session"
+LOG_NAME = "research_log.json"
+KST = timezone(timedelta(hours=9), "KST")
+ACTIONS = ("search", "read", "saramin", "note")
+
+
+def now() -> str:
+    return datetime.now(KST).isoformat(timespec="seconds")
+
+
+def header_time(iso: str) -> str:
+    """`2026-11-14T23:50:12+09:00` -> `2026-11-14 23:50 KST` for summary.md."""
+    return datetime.fromisoformat(iso).strftime("%Y-%m-%d %H:%M KST")
+
+
+def load(directory: Path) -> dict:
+    path = directory / LOG_NAME
+    if not path.exists():
+        sys.exit(f"{path} not found; run `init` first.")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def save(directory: Path, log: dict) -> None:
+    (directory / LOG_NAME).write_text(
+        json.dumps(log, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+
+
+def cmd_init(args) -> None:
+    directory = Path(args.dir)
+    directory.mkdir(parents=True, exist_ok=True)
+    if (directory / LOG_NAME).exists() and not args.force:
+        sys.exit(f"{directory / LOG_NAME} exists; pass --force to start over.")
+    started = now()
+    save(directory, {
+        "firm": args.firm,
+        "researched_at": started,
+        "completed_at": None,
+        "method_version": METHOD_VERSION,
+        "model": MODEL,
+        "operator": OPERATOR,
+        "roster": {"year": args.year, "업종구분": args.kind, "소재지": args.address},
+        "saramin_card": None,
+        "steps": [],
+        "disambiguation": None,
+        "gaps": [],
+    })
+    print(started)
+
+
+def cmd_step(args) -> None:
+    directory = Path(args.dir)
+    log = load(directory)
+    stamp = now()
+    log["steps"].append({
+        "action": args.action,
+        "query_or_url": args.target,
+        "accessed_at": stamp,
+        "found": args.found or "nothing found",
+    })
+    save(directory, log)
+    print(stamp)
+
+
+def cmd_saramin(args) -> None:
+    directory = Path(args.dir)
+    log = load(directory)
+    card = {"accessed_at": now(), "url": args.url}
+    for item in args.field or []:
+        key, _, value = item.partition("=")
+        card[key.strip()] = value.strip()
+    if args.not_found:
+        card["found"] = False
+    log["saramin_card"] = card
+    save(directory, log)
+    print(card["accessed_at"])
+
+
+def cmd_finish(args) -> None:
+    directory = Path(args.dir)
+    log = load(directory)
+    log["completed_at"] = now()
+    log["disambiguation"] = args.disambiguation
+    log["gaps"] = list(args.gap or [])
+    save(directory, log)
+    print(json.dumps({
+        "researched_at": log["researched_at"],
+        "header_researched": header_time(log["researched_at"]),
+        "method_version": log["method_version"],
+        "steps": len(log["steps"]),
+    }, ensure_ascii=False))
+
+
+def cmd_run_log(args) -> None:
+    root = Path(args.results_dir)
+    rows = []
+    for path in sorted(root.rglob(LOG_NAME)):
+        log = json.loads(path.read_text(encoding="utf-8"))
+        reads = sum(1 for s in log.get("steps", []) if s.get("action") in ("read", "saramin"))
+        searches = sum(1 for s in log.get("steps", []) if s.get("action") == "search")
+        outcome = "complete" if log.get("completed_at") else "incomplete"
+        rows.append((
+            log.get("researched_at") or "",
+            log.get("completed_at") or "",
+            log.get("firm") or path.parent.name,
+            log.get("method_version") or "",
+            searches,
+            reads,
+            len(log.get("gaps") or []),
+            outcome,
+            path.parent.relative_to(root).as_posix(),
+        ))
+    rows.sort()
+    lines = [
+        "# Deep research run log",
+        "",
+        f"Rebuilt {now()} from every `{LOG_NAME}` under this folder. "
+        "Method: docs/DEEP_RESEARCH.md.",
+        "",
+        "| researched_at | completed_at | firm | method | searches | pages read | gaps | outcome | folder |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    lines += ["| " + " | ".join(str(c) for c in row) + " |" for row in rows]
+    (root / "RUN_LOG.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(f"{len(rows)} entries -> {root / 'RUN_LOG.md'}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    sub.add_parser("now").set_defaults(func=lambda _: print(now()))
+
+    p = sub.add_parser("init")
+    p.add_argument("dir")
+    p.add_argument("--firm", required=True)
+    p.add_argument("--year", type=int, required=True)
+    p.add_argument("--kind", required=True, help="roster 업종구분")
+    p.add_argument("--address", required=True, help="roster 소재지")
+    p.add_argument("--force", action="store_true")
+    p.set_defaults(func=cmd_init)
+
+    p = sub.add_parser("step")
+    p.add_argument("dir")
+    p.add_argument("--action", choices=ACTIONS, required=True)
+    p.add_argument("--target", required=True)
+    p.add_argument("--found", default="")
+    p.set_defaults(func=cmd_step)
+
+    p = sub.add_parser("saramin")
+    p.add_argument("dir")
+    p.add_argument("--url", required=True)
+    p.add_argument("--field", action="append", help="key=value from the 사람인 card")
+    p.add_argument("--not-found", action="store_true")
+    p.set_defaults(func=cmd_saramin)
+
+    p = sub.add_parser("finish")
+    p.add_argument("dir")
+    p.add_argument("--disambiguation", required=True)
+    p.add_argument("--gap", action="append")
+    p.set_defaults(func=cmd_finish)
+
+    p = sub.add_parser("run-log")
+    p.add_argument("results_dir")
+    p.set_defaults(func=cmd_run_log)
+
+    args = parser.parse_args()
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""Assemble a deep-research profile's summary.md (docs/DEEP_RESEARCH.md).
+
+Reads a firm folder's research_log.json, segmentation.json and body.md, then
+writes summary.md in the layout the viewer and the export already read:
+header (with Researched / Method), the AI notice, the 세분류 block, the body,
+and a source list built from the pages the log says were actually read. The
+folder is then moved under its legacy category, as the pipeline does.
+
+    uv run python scripts/deep_research_render.py firm_results_deep/_pending/<firm> \
+        [--webpage https://example.com] [--results firm_results_deep]
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import shutil
+import sys
+from datetime import datetime
+from pathlib import Path
+
+from firm_analyzer.config import load_config
+from firm_analyzer.core import segmentation as seg
+from firm_analyzer.notice import AI_NOTICE_MARKDOWN, SOURCES_HEADING
+
+SOURCE_ACTIONS = ("read", "saramin")
+MAX_SOURCES = 15
+
+
+def header_time(iso: str) -> str:
+    return datetime.fromisoformat(iso).strftime("%Y-%m-%d %H:%M KST")
+
+
+def link_text(url: str) -> str:
+    text = url.split("://", 1)[-1].rstrip("/")
+    return text if len(text) <= 70 else text[:67] + "…"
+
+
+def sources(log: dict) -> str:
+    seen, lines = set(), []
+    card = log.get("saramin_card") or {}
+    urls = [card.get("url")] if card.get("url") else []
+    urls += [
+        step["query_or_url"]
+        for step in log.get("steps", [])
+        if step.get("action") in SOURCE_ACTIONS
+    ]
+    for url in urls:
+        if not str(url).startswith(("http://", "https://")) or url in seen:
+            continue
+        seen.add(url)
+        href = url.replace("(", "%28").replace(")", "%29").replace(" ", "%20")
+        lines.append(f"- [{link_text(url)}]({href})")
+        if len(lines) >= MAX_SOURCES:
+            break
+    return f"{SOURCES_HEADING}\n\n" + "\n".join(lines) if lines else ""
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("dir")
+    parser.add_argument("--webpage", default="")
+    parser.add_argument("--results", default="firm_results_deep")
+    args = parser.parse_args()
+
+    firm_dir = Path(args.dir)
+    log = json.loads((firm_dir / "research_log.json").read_text(encoding="utf-8"))
+    raw = json.loads((firm_dir / "segmentation.json").read_text(encoding="utf-8"))
+    body = (firm_dir / "body.md").read_text(encoding="utf-8").strip()
+
+    taxonomy = seg.load_taxonomy()
+    segmentation = seg.validate_segmentation(raw, taxonomy)
+    if segmentation != raw:
+        changed = sorted(k for k in set(raw) | set(segmentation) if raw.get(k) != segmentation.get(k))
+        sys.exit(f"segmentation.json does not validate unchanged; differing keys: {changed}")
+    if not log.get("completed_at"):
+        sys.exit("research_log.json has no completed_at; run deep_research_log.py finish first.")
+    if segmentation.get("researched_at") != log["researched_at"]:
+        sys.exit("segmentation.json researched_at must equal research_log.json researched_at.")
+
+    categories = load_config().get("categories", [])
+    names = {c["id"]: c.get("name", c["id"]) for c in categories}
+    category_id = seg.legacy_category(segmentation, taxonomy, set(names) or None)
+
+    header = [
+        f"# {log['firm']}",
+        "",
+        f"**Address:** {log['roster']['소재지']}",
+        f"**Category:** {names.get(category_id, category_id)}",
+        f"**Researched:** {header_time(log['researched_at'])}",
+        f"**Method:** {log['method_version']} (Claude Code, in-session)",
+    ]
+    if args.webpage:
+        header.append(f"**Official Webpage:** [{args.webpage}]({args.webpage})")
+
+    parts = [
+        "\n".join(header),
+        AI_NOTICE_MARKDOWN,
+        seg.segmentation_markdown(segmentation, taxonomy),
+        body,
+        sources(log),
+    ]
+    (firm_dir / "summary.md").write_text("\n\n".join(p for p in parts if p) + "\n", encoding="utf-8")
+    if args.webpage:
+        (firm_dir / "webpage.json").write_text(
+            json.dumps({"url": args.webpage, "confidence": "high", "source": log["method_version"]},
+                       ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+
+    target = Path(args.results) / category_id / firm_dir.name
+    if firm_dir.resolve() != target.resolve():
+        if target.exists():
+            sys.exit(f"{target} already exists; remove it or render in place.")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(firm_dir), str(target))
+    print(target)
+
+
+if __name__ == "__main__":
+    main()
