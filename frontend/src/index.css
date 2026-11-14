@@ -858,6 +858,51 @@ ul.alert-body {
   background: transparent;
 }
 
+/* 사람인 업종: neutral, with a small source tag, so it reads as a job-portal
+   label rather than another colour-coded sector. */
+.job-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 100%;
+  padding: 0.05rem 0.5rem 0.05rem 0.2rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--text-muted) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--text-muted) 35%, transparent);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.job-badge[data-confidence='low'] {
+  border-style: dashed;
+}
+
+.job-badge-source {
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: white;
+  background: #4876ef;
+}
+
+.research-stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.research-stamp--none {
+  font-style: italic;
+}
+
 .firm-detail-heading {
   display: flex;
   flex-direction: column;

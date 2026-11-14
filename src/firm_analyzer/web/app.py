@@ -24,6 +24,7 @@ from flask_cors import CORS
 
 from firm_analyzer.config import load_config, save_config, get_default_config, results_dir, BASE_DIR
 from firm_analyzer.core import roster
+from firm_analyzer.core import segmentation as seg
 from firm_analyzer.llm import PROVIDER_IDS, describe_providers, resolve_provider_id
 from firm_analyzer.core.results import (
     iter_firm_dirs,
@@ -179,7 +180,8 @@ def _load_taxonomy_or_none() -> Optional[dict]:
 def parse_firm_filters(args, config: dict, taxonomy: Optional[dict]) -> dict:
     """Validate /api/firms query parameters against config and taxonomy ids."""
     filters = {key: (args.get(key) or "").strip() for key in
-               ("q", "category", "sector", "vertical", "business_model", "confidence", "segmented")}
+               ("q", "category", "sector", "vertical", "business_model", "job_industry",
+                "confidence", "segmented")}
 
     if filters["category"] and filters["category"] not in valid_category_ids(config):
         raise BadFilter(f"Unknown category: {filters['category']}")
@@ -194,6 +196,15 @@ def parse_firm_filters(args, config: dict, taxonomy: Optional[dict]) -> dict:
         allowed = {entry.get("id") for entry in taxonomy.get(section) or [] if isinstance(entry, dict)}
         if value not in allowed:
             raise BadFilter(f"Unknown {param}: {value}")
+
+    # 사람인 업종: one parameter that names either a 대분류 (group) or a 중분류 (sub).
+    if filters["job_industry"]:
+        if taxonomy is None:
+            raise BadFilter("The segmentation taxonomy could not be loaded")
+        groups = set(seg.job_industry_group_ids(taxonomy))
+        subs = {sub for group in groups for sub in seg.job_industry_sub_ids(taxonomy, group)}
+        if filters["job_industry"] not in groups | subs:
+            raise BadFilter(f"Unknown job_industry: {filters['job_industry']}")
 
     levels = (taxonomy or {}).get("confidence_levels") or ["high", "medium", "low"]
     if filters["confidence"] and filters["confidence"] not in levels:
@@ -215,10 +226,15 @@ def parse_firm_filters(args, config: dict, taxonomy: Optional[dict]) -> dict:
 def _matches_segmentation(segmentation: Optional[dict], filters: dict) -> bool:
     if filters["segmented"] is not None and (segmentation is not None) != filters["segmented"]:
         return False
-    if not (filters["sector"] or filters["vertical"] or filters["business_model"] or filters["confidence"]):
+    if not (filters["sector"] or filters["vertical"] or filters["business_model"]
+            or filters["job_industry"] or filters["confidence"]):
         return True
     if segmentation is None:
         return False
+    if filters["job_industry"]:
+        job = segmentation.get("job_industry") or {}
+        if filters["job_industry"] not in (job.get("group"), job.get("sub")):
+            return False
     if filters["sector"] and segmentation.get("sector") != filters["sector"]:
         return False
     if filters["vertical"] and filters["vertical"] not in (segmentation.get("verticals") or []):
@@ -258,22 +274,38 @@ def search_firms(config: dict, filters: dict, taxonomy: Optional[dict]) -> tuple
             continue
 
         seg_record = segmentation or {}
+        header = parse_summary_header(text)
+        job = seg_record.get("job_industry") or {}
         rows.append(((not name_match, firm_dir.name, category_id), {
             "name": firm_dir.name,
             "category_id": category_id,
             "category": names[category_id],
-            "address": parse_summary_header(text).fields.get("Address", ""),
+            "address": header.fields.get("Address", ""),
             "segmented": segmentation is not None,
             "sector": seg_record.get("sector") or None,
             "subsector": seg_record.get("subsector") or None,
             "verticals": seg_record.get("verticals") or [],
             "business_model": seg_record.get("business_model") or None,
             "sector_confidence": (seg_record.get("confidence") or {}).get("sector") or None,
+            "job_industry_group": job.get("group") or None,
+            "job_industry_sub": job.get("sub") or None,
+            **research_provenance(header),
             "snippet": snippet(plain_text(summary_body(text, segmentation, taxonomy)), filters["q"]),
         }))
 
     rows.sort(key=lambda row: row[0])
     return [row for _, row in rows], total
+
+
+def research_provenance(header) -> dict:
+    """When and how a summary was researched, from its `Researched`/`Method` header lines.
+
+    Both are null for summaries written before those lines existed.
+    """
+    return {
+        "researched_at": header.fields.get("Researched") or None,
+        "research_method": header.fields.get("Method") or None,
+    }
 
 
 def get_available_columns():
@@ -400,6 +432,7 @@ def firm_detail(category_id, firm_name):
         return jsonify({"success": False, "error": "Unknown firm"}), 404
 
     text = read_text(firm_dir / "summary.md")
+    header = parse_summary_header(text)
     segmentation = load_json(firm_dir / "segmentation.json")
     category_name = next(
         (cat.get("name", category_id) for cat in config.get("categories", []) if cat.get("id") == category_id),
@@ -409,9 +442,10 @@ def firm_detail(category_id, firm_name):
         "name": firm_dir.name,
         "category_id": category_id,
         "category": category_name,
-        "address": parse_summary_header(text).fields.get("Address", ""),
+        "address": header.fields.get("Address", ""),
         "summary": text,
         "segmentation": segmentation if isinstance(segmentation, dict) else None,
+        **research_provenance(header),
     })
 
 

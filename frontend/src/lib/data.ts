@@ -79,6 +79,13 @@ function matchesFilters(firm: SnapshotFirm, query: FirmQuery): boolean {
   if (query.sector && firm.sector !== query.sector) return false;
   if (query.vertical && !firm.verticals.includes(query.vertical)) return false;
   if (query.business_model && firm.business_model !== query.business_model) return false;
+  if (
+    query.job_industry &&
+    firm.job_industry_group !== query.job_industry &&
+    firm.job_industry_sub !== query.job_industry
+  ) {
+    return false;
+  }
   if (query.confidence && firm.sector_confidence !== query.confidence) return false;
   return true;
 }

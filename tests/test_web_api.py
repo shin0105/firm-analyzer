@@ -106,6 +106,7 @@ def test_safe_upload_name(raw, expected):
 # ---------------------------------------------------------------------------
 
 ALPHA = {
+    "job_industry": {"group": "it_web_telecom", "sub": "it_solution_si"},
     "sector": "ict_software",
     "subsector": "data_ai_solution",
     "verticals": ["ai_ml", "genai_llm"],
@@ -115,6 +116,7 @@ ALPHA = {
     "signals": ["LLM", "SaaS"],
 }
 BETA = {
+    "job_industry": {"group": "manufacturing_chem", "sub": "mfg_semi_optics_lcd"},
     "sector": "semiconductor_hardware",
     "subsector": "fabless_design",
     "verticals": ["chip_design"],
@@ -185,6 +187,10 @@ def test_firm_row_shape(firms_client):
         "verticals": ["ai_ml", "genai_llm"],
         "business_model": "b2b_saas",
         "sector_confidence": "high",
+        "job_industry_group": "it_web_telecom",
+        "job_industry_sub": "it_solution_si",
+        "researched_at": None,
+        "research_method": None,
     }
     # The snippet is the prose: no header, no 세분류 table, no Markdown.
     assert alpha["snippet"] == "사업 분야: LLM 기반 문서 검색 솔루션을 판매합니다."
@@ -235,6 +241,12 @@ def test_search_snippet_centres_on_the_match(monkeypatch, tmp_path):
         ("category=ai_ml&segmented=false", ["감마"]),
         ("q=반도체&sector=semiconductor_hardware", ["베타반도체"]),
         ("category=ai_ml&sector=semiconductor_hardware", []),
+        # 사람인 업종: a 대분류 or a 중분류 id.
+        ("job_industry=it_web_telecom", ["알파"]),
+        ("job_industry=it_solution_si", ["알파"]),
+        ("job_industry=mfg_semi_optics_lcd", ["베타반도체"]),
+        ("job_industry=med_pharma_bio", []),
+        ("job_industry=manufacturing_chem&category=ai_ml", []),
     ],
 )
 def test_firm_filters(firms_client, query, expected):
@@ -257,6 +269,8 @@ def test_total_counts_the_scanned_category(firms_client):
         ("vertical=nope", "Unknown vertical: nope"),
         ("business_model=nope", "Unknown business_model: nope"),
         ("confidence=certain", "Unknown confidence: certain"),
+        ("job_industry=nope", "Unknown job_industry: nope"),
+        ("job_industry=ict_software", "Unknown job_industry: ict_software"),  # a sector id
         ("segmented=maybe", "segmented must be true or false, not maybe"),
     ],
 )
@@ -281,6 +295,27 @@ def test_firm_detail_without_segmentation(firms_client):
     data = firms_client.get("/api/firms/general/델타").get_json()
     assert data["segmentation"] is None
     assert "물류 로봇" in data["summary"]
+    assert data["researched_at"] is None and data["research_method"] is None
+
+
+def test_research_provenance_comes_from_summary_headers(monkeypatch, tmp_path):
+    firm_dir = write_firm(tmp_path / "results", "ai_ml", "조사됨", "### 조사됨\n\n본문\n", ALPHA)
+    summary = firm_dir / "summary.md"
+    summary.write_text(
+        summary.read_text(encoding="utf-8").replace(
+            "**Category:** ai_ml\n",
+            "**Category:** ai_ml\n**Researched:** 2026-11-14 23:55 KST\n"
+            "**Method:** deep-research-v1 (Claude Code, in-session)\n",
+        ),
+        encoding="utf-8",
+    )
+    client = make_client(monkeypatch, tmp_path / "results")
+    row = client.get("/api/firms").get_json()["firms"][0]
+    detail = client.get("/api/firms/ai_ml/조사됨").get_json()
+    for record in (row, detail):
+        assert record["researched_at"] == "2026-11-14 23:55 KST"
+        assert record["research_method"] == "deep-research-v1 (Claude Code, in-session)"
+    assert detail["segmentation"]["job_industry"] == {"group": "it_web_telecom", "sub": "it_solution_si"}
 
 
 @pytest.mark.parametrize(

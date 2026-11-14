@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ChevronRight, FileText, Search, X } from 'lucide-react';
+import { CalendarClock, ChevronRight, FileText, Search, X } from 'lucide-react';
 import { getFirmDetail, getResultsSummary, getTaxonomy, searchFirms } from '../lib/data';
 import { useAsync } from '../lib/useAsync';
 import {
@@ -8,6 +8,7 @@ import {
   type FirmListItem,
   type FirmListResponse,
   type FirmQuery,
+  type ResearchProvenance,
   type TaxonomySector,
 } from '../lib/types';
 import { EmptyState, ErrorState, LoadingState, Spinner } from '../components/States';
@@ -47,6 +48,53 @@ function SectorBadge({
   );
 }
 
+/** Where a job seeker would find the firm on 사람인: "대분류 › 중분류". */
+function JobIndustryBadge({
+  group,
+  sub,
+  labels,
+  confidence,
+}: {
+  group: string | null;
+  sub: string | null;
+  labels: Map<string, string>;
+  confidence?: string | null;
+}) {
+  if (!group || group === 'unknown') return null;
+  const text = [labels.get(group) ?? group, sub ? (labels.get(sub) ?? sub) : null]
+    .filter(Boolean)
+    .join(' › ');
+  return (
+    <span
+      className="job-badge"
+      data-confidence={confidence ?? undefined}
+      title={`사람인 업종${confidence ? ` · 확신도: ${confidence}` : ''}`}
+    >
+      <span className="job-badge-source" aria-hidden="true">
+        사람인
+      </span>
+      <span className="visually-hidden">사람인 업종: </span>
+      {text}
+    </span>
+  );
+}
+
+/** When and how the summary was researched, or that it was never recorded. */
+function ResearchStamp({ provenance, compact }: { provenance: ResearchProvenance; compact?: boolean }) {
+  if (!provenance.researched_at) {
+    return compact ? null : <span className="research-stamp research-stamp--none">조사 시점 기록 없음</span>;
+  }
+  // The list shows only the date; the detail adds the time and the method.
+  const when = compact ? provenance.researched_at.slice(0, 10) : provenance.researched_at;
+  return (
+    <span className="research-stamp" title={provenance.research_method ?? undefined}>
+      <CalendarClock size={12} aria-hidden="true" />
+      조사 {when}
+      {!compact && provenance.research_method && <> · {provenance.research_method}</>}
+    </span>
+  );
+}
+
 /** `text` with the first case-insensitive occurrence of `term` marked. */
 function Highlight({ text, term }: { text: string; term: string }) {
   const needle = term.trim().toLowerCase();
@@ -69,6 +117,7 @@ export default function SummaryViewer() {
   const qParam = searchParams.get('q') ?? '';
   const sectorParam = searchParams.get('sector') ?? '';
   const verticalParam = searchParams.get('vertical') ?? '';
+  const jobParam = searchParams.get('job_industry') ?? '';
   const segmentedOnly = searchParams.get('segmented') === 'true';
 
   const updateParams = useCallback(
@@ -115,6 +164,20 @@ export default function SummaryViewer() {
     () => (taxonomy.data?.verticals ?? []).filter((v) => v.id !== 'none'),
     [taxonomy.data],
   );
+  // 사람인 업종: groups and their subs share one id → label map, since the
+  // filter accepts either. "unknown" is a fallback, not something to browse by.
+  const jobGroups = useMemo(
+    () => (taxonomy.data?.job_industry?.groups ?? []).filter((g) => g.id !== 'unknown'),
+    [taxonomy.data],
+  );
+  const jobLabels = useMemo(() => {
+    const labels = new Map<string, string>();
+    for (const group of jobGroups) {
+      labels.set(group.id, group.name);
+      for (const sub of group.subs ?? []) labels.set(sub.id, sub.name);
+    }
+    return labels;
+  }, [jobGroups]);
 
   // A stale bookmark can name an id that no longer exists, which the API
   // rejects. Once the valid ids are known, such a value is treated as unset.
@@ -129,19 +192,21 @@ export default function SummaryViewer() {
       ? verticalParam
       : ''
     : verticalParam;
+  const jobIndustry = taxonomy.data ? (jobLabels.has(jobParam) ? jobParam : '') : jobParam;
   // Hold the request until those ids are known, instead of sending one the
   // API would reject.
   const idsPending =
     (summary.status === 'loading' && Boolean(categoryParam)) ||
-    (taxonomy.status === 'loading' && Boolean(sectorParam || verticalParam));
+    (taxonomy.status === 'loading' && Boolean(sectorParam || verticalParam || jobParam));
   const searchTerm = qParam.trim();
-  const filtering = Boolean(searchTerm || sector || vertical || segmentedOnly);
+  const filtering = Boolean(searchTerm || sector || vertical || jobIndustry || segmentedOnly);
 
   const firmQuery: FirmQuery = {
     q: searchTerm || undefined,
     category: category || undefined,
     sector: sector || undefined,
     vertical: vertical || undefined,
+    job_industry: jobIndustry || undefined,
     segmented: segmentedOnly ? 'true' : undefined,
   };
   const firms = useAsync(
@@ -149,7 +214,15 @@ export default function SummaryViewer() {
       if (idsPending) return null;
       return searchFirms(firmQuery);
     },
-    [idsPending, firmQuery.q, firmQuery.category, firmQuery.sector, firmQuery.vertical, firmQuery.segmented],
+    [
+      idsPending,
+      firmQuery.q,
+      firmQuery.category,
+      firmQuery.sector,
+      firmQuery.vertical,
+      firmQuery.job_industry,
+      firmQuery.segmented,
+    ],
   );
 
   // Keep the previous result on screen while a refined search loads, rather
@@ -182,10 +255,11 @@ export default function SummaryViewer() {
 
   const resetFilters = () => {
     setDraft('');
-    updateParams({ q: '', sector: '', vertical: '', segmented: '' });
+    updateParams({ q: '', sector: '', vertical: '', job_industry: '', segmented: '' });
   };
 
   const detailSector = detail.data?.segmentation?.sector ?? null;
+  const detailJob = detail.data?.segmentation?.job_industry ?? null;
 
   return (
     <div className="page-fill">
@@ -244,6 +318,33 @@ export default function SummaryViewer() {
               </div>
 
               <div className="filter-row" role="group" aria-label="세분류 필터">
+                {jobGroups.length > 0 && (
+                  <>
+                    <label className="visually-hidden" htmlFor="filter-job-industry">
+                      사람인 업종
+                    </label>
+                    <select
+                      id="filter-job-industry"
+                      className="form-input"
+                      value={jobIndustry}
+                      onChange={(e) => updateParams({ job_industry: e.target.value })}
+                      disabled={!taxonomy.data}
+                    >
+                      <option value="">모든 사람인 업종</option>
+                      {jobGroups.map((group) => (
+                        <optgroup key={group.id} label={group.name}>
+                          <option value={group.id}>{group.name} 전체</option>
+                          {(group.subs ?? []).map((sub) => (
+                            <option key={sub.id} value={sub.id}>
+                              {sub.name}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ))}
+                    </select>
+                  </>
+                )}
+
                 <label className="visually-hidden" htmlFor="filter-sector">
                   산업 섹터
                 </label>
@@ -339,6 +440,11 @@ export default function SummaryViewer() {
                           <span className="firm-item-main">
                             <span className="firm-item-name">{firm.name}</span>
                             <span className="firm-item-meta">
+                              <JobIndustryBadge
+                                group={firm.job_industry_group}
+                                sub={firm.job_industry_sub}
+                                labels={jobLabels}
+                              />
                               <SectorBadge
                                 sectorId={firm.sector}
                                 confidence={firm.sector_confidence}
@@ -347,6 +453,7 @@ export default function SummaryViewer() {
                               {!category && (
                                 <span className="firm-item-category">{firm.category}</span>
                               )}
+                              <ResearchStamp provenance={firm} compact />
                             </span>
                             {firm.snippet && (
                               <span className="firm-item-snippet">
@@ -372,14 +479,23 @@ export default function SummaryViewer() {
                 <div className="firm-detail-heading">
                   <h3 className="section-title">{selected.name}</h3>
                   {detail.data && (
-                    <span className="firm-item-meta">
-                      <SectorBadge
-                        sectorId={detailSector}
-                        confidence={detail.data.segmentation?.confidence?.sector}
-                        sector={detailSector ? sectorById.get(detailSector) : undefined}
-                      />
-                      <span className="firm-item-category">{detail.data.category}</span>
-                    </span>
+                    <>
+                      <span className="firm-item-meta">
+                        <JobIndustryBadge
+                          group={detailJob?.group ?? null}
+                          sub={detailJob?.sub ?? null}
+                          labels={jobLabels}
+                          confidence={detail.data.segmentation?.confidence?.job_industry}
+                        />
+                        <SectorBadge
+                          sectorId={detailSector}
+                          confidence={detail.data.segmentation?.confidence?.sector}
+                          sector={detailSector ? sectorById.get(detailSector) : undefined}
+                        />
+                        <span className="firm-item-category">{detail.data.category}</span>
+                      </span>
+                      <ResearchStamp provenance={detail.data} />
+                    </>
                   )}
                 </div>
                 <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelected(null)}>
