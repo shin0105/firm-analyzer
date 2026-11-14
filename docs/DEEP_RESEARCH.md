@@ -167,6 +167,13 @@ python3 scripts/deep_research_log.py run-log firm_results_deep   # rebuild RUN_L
 `summary.md`'s `**Researched:**` line and `segmentation.json`'s `researched_at` both
 use the `researched_at` that `finish` prints.
 
+A read that returned nothing usable (HTTP 403/404, TLS error, empty or
+script-only page) is logged with `--failed`, or with `--found "nothing found …"`.
+It is marked `"failed": true`, stays in the log as a record of what was tried,
+and is never listed under `## 출처 (Sources)` or counted as a page read. If a
+step is reclassified after the fact, it gets a dated `review_note`; its original
+`accessed_at` is left unchanged.
+
 ## Known limits
 
 - **사람인 coverage.** Small labs and new startups may have no company card, or one

@@ -77,14 +77,26 @@ def cmd_step(args) -> None:
     directory = Path(args.dir)
     log = load(directory)
     stamp = now()
-    log["steps"].append({
+    step = {
         "action": args.action,
         "query_or_url": args.target,
         "accessed_at": stamp,
         "found": args.found or "nothing found",
-    })
+    }
+    if args.failed or is_failed(step):
+        step["failed"] = True
+    log["steps"].append(step)
     save(directory, log)
     print(stamp)
+
+
+def is_failed(step: dict) -> bool:
+    """A read that returned no usable content (error, block, empty page).
+
+    Failed reads stay in the log, since they show what was tried, but they are
+    never listed as a source in summary.md.
+    """
+    return bool(step.get("failed")) or str(step.get("found", "")).startswith("nothing found")
 
 
 def cmd_saramin(args) -> None:
@@ -121,7 +133,8 @@ def cmd_run_log(args) -> None:
     rows = []
     for path in sorted(root.rglob(LOG_NAME)):
         log = json.loads(path.read_text(encoding="utf-8"))
-        reads = sum(1 for s in log.get("steps", []) if s.get("action") in ("read", "saramin"))
+        reads = sum(1 for s in log.get("steps", [])
+                    if s.get("action") in ("read", "saramin") and not is_failed(s))
         searches = sum(1 for s in log.get("steps", []) if s.get("action") == "search")
         outcome = "complete" if log.get("completed_at") else "incomplete"
         rows.append((
@@ -142,7 +155,7 @@ def cmd_run_log(args) -> None:
         f"Rebuilt {now()} from every `{LOG_NAME}` under this folder. "
         "Method: docs/DEEP_RESEARCH.md.",
         "",
-        "| researched_at | completed_at | firm | method | searches | pages read | gaps | outcome | folder |",
+        "| researched_at | completed_at | firm | method | searches | pages read (usable) | gaps | outcome | folder |",
         "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     lines += ["| " + " | ".join(str(c) for c in row) + " |" for row in rows]
@@ -170,6 +183,8 @@ def main() -> None:
     p.add_argument("--action", choices=ACTIONS, required=True)
     p.add_argument("--target", required=True)
     p.add_argument("--found", default="")
+    p.add_argument("--failed", action="store_true",
+                   help="the page returned no usable content (error, block, empty)")
     p.set_defaults(func=cmd_step)
 
     p = sub.add_parser("saramin")

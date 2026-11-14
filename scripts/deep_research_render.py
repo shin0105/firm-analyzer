@@ -25,7 +25,8 @@ from firm_analyzer.core import segmentation as seg
 from firm_analyzer.notice import AI_NOTICE_MARKDOWN, SOURCES_HEADING
 
 SOURCE_ACTIONS = ("read", "saramin")
-MAX_SOURCES = 15
+#: High enough that a profile never drops a page it read (a university reads one per lab).
+MAX_SOURCES = 40
 
 
 def header_time(iso: str) -> str:
@@ -45,6 +46,8 @@ def sources(log: dict) -> str:
         step["query_or_url"]
         for step in log.get("steps", [])
         if step.get("action") in SOURCE_ACTIONS
+        and not step.get("failed")
+        and not str(step.get("found", "")).startswith("nothing found")
     ]
     for url in urls:
         if not str(url).startswith(("http://", "https://")) or url in seen:
@@ -68,6 +71,9 @@ def main() -> None:
     log = json.loads((firm_dir / "research_log.json").read_text(encoding="utf-8"))
     raw = json.loads((firm_dir / "segmentation.json").read_text(encoding="utf-8"))
     body = (firm_dir / "body.md").read_text(encoding="utf-8").strip()
+    if not args.webpage and (firm_dir / "webpage.json").exists():
+        # Re-rendering in place keeps the homepage recorded on the first render.
+        args.webpage = json.loads((firm_dir / "webpage.json").read_text(encoding="utf-8")).get("url", "")
 
     taxonomy = seg.load_taxonomy()
     segmentation = seg.validate_segmentation(raw, taxonomy)
