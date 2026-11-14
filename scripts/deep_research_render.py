@@ -41,7 +41,8 @@ def link_text(url: str) -> str:
 def sources(log: dict) -> str:
     seen, lines = set(), []
     card = log.get("saramin_card") or {}
-    urls = [card.get("url")] if card.get("url") else []
+    # A card recorded as not found only names the search that failed.
+    urls = [card.get("url")] if card.get("url") and card.get("found") is not False else []
     urls += [
         step["query_or_url"]
         for step in log.get("steps", [])
