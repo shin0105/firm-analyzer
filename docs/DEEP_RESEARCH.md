@@ -94,8 +94,11 @@ is under [Version history](#version-history).
    follow `job_industry_rules`. The label follows what the firm actually sells.
    The registered 업종 is a KSIC name and is often just "연구개발업" for R&D firms,
    so it is recorded as `registered_industry` evidence and never copied in as the label.
+   A firm that sells content (books, workbooks, a paper database) uses the
+   `content_sales` business model, added in taxonomy version 3.
 8. **Write and validate.** Write the files below. `segmentation.json` must be
-   unchanged by `validate_segmentation`, which means every id comes from the taxonomy.
+   unchanged by `validate_segmentation`, which means every id comes from the taxonomy,
+   and its `taxonomy_version` must be the current `version` of `taxonomy.yml`.
 9. **Log the run.** `deep_research_log.py finish`, then `run-log` rebuilds
    `firm_results_deep/RUN_LOG.md` with one line per firm.
 
@@ -126,6 +129,9 @@ firm_results_deep/
 
 `<legacy_category>` follows the sector's `legacy_category` in `taxonomy.yml`, the
 same rule the pipeline uses, so the viewer and the export can read the folder.
+Every ICT·소프트웨어 firm lands in `ai_ml`, AI or not, so `config.yml` names that
+folder "AI/Software". The AI firms are the `data_ai_solution` subsector or carry an
+AI vertical.
 
 ### `summary.md`
 
@@ -137,7 +143,8 @@ The header lines are the ones `results.parse_summary_header` reads:
 **Address:** <roster 소재지>
 **Category:** <legacy category name>
 **Researched:** 2026-11-14 23:50 KST
-**Method:** deep-research-v2 (Claude Code, in-session)
+**Method:** deep-research-v2 (Claude Code, in-session), taxonomy v3
+**Relabelled:** 2026-11-15 19:40 KST (taxonomy v3)     (only after a review changed a label)
 **Official Webpage:** [url](url)
 
 > ⚠️ **AI 생성 콘텐츠** — …            (notice.AI_NOTICE_MARKDOWN)
@@ -153,17 +160,23 @@ The header lines are the ones `results.parse_summary_header` reads:
 ## 출처 (Sources)                      (notice.SOURCES_HEADING; pages actually read)
 ```
 
-`Researched` and `research_method` are exported as columns by `results.firm_record`.
+`Researched`, `Method` and `Relabelled` are exported as the `researched_at`,
+`research_method` and `relabelled_at` columns by `results.firm_record`, and the
+viewer shows them on the profile.
 
 ### `segmentation.json`
 
-The taxonomy record, plus three pass-through text fields that `validate_segmentation`
+The taxonomy record, plus four pass-through text fields that `validate_segmentation`
 keeps:
 
 - `registered_industry`: 사람인's registered 업종 (KSIC name), as evidence.
 - `researched_at`: ISO 8601 timestamp in KST.
 - `method_version`: the version in `research_log.json` (`deep-research-v2` for new
   profiles). The render script refuses a mismatch.
+- `taxonomy_version`: the `taxonomy.yml` version the labels follow, as a string
+  (`"3"`). The render script refuses anything but the current version, and a
+  version newer than the one the research started under unless a review records it
+  (see "When the taxonomy changes" below).
 
 ### `research_log.json`
 
@@ -173,6 +186,7 @@ keeps:
   "researched_at": "2026-11-14T23:50:12+09:00",
   "completed_at": "2026-11-15T00:05:40+09:00",
   "method_version": "deep-research-v2",
+  "taxonomy_version": "3",
   "model": "claude-opus-5-5",
   "operator": "claude-code-session",
   "roster": {"year": 2026, "업종구분": "중소기업", "소재지": "…"},
@@ -186,11 +200,18 @@ keeps:
   ],
   "identity": "high|medium|low",
   "disambiguation": "how name and address were matched",
-  "gaps": ["what could not be verified"]
+  "gaps": ["what could not be verified"],
+  "reviews": [
+    {"reviewed_at": "…", "operator": "claude-code-session", "taxonomy_version": "3",
+     "changed": ["business_model"], "note": "what was checked and why"}
+  ]
 }
 ```
 
-`identity` is absent from v1 logs.
+`identity` is absent from v1 logs. `taxonomy_version` is absent from the 61 logs
+started before taxonomy version 3 (the last at 2026-11-15 18:02 KST); all of them
+were labelled under taxonomy version 2.
+`reviews` appears only once a finished profile has been checked again.
 
 `researched_at` is when research on the firm started and `completed_at` when it
 finished. Every timestamp, including each step's `accessed_at`, is written by
@@ -204,6 +225,7 @@ python3 scripts/deep_research_log.py saramin DIR --url URL --field 설립일=…
 python3 scripts/deep_research_log.py step    DIR --action search --target "query" --found "…"
 python3 scripts/deep_research_log.py step    DIR --action read --target SCRIPT_URL --cite PAGE_URL --found "…"
 python3 scripts/deep_research_log.py finish  DIR --identity medium --disambiguation "…" --gap "…"
+python3 scripts/deep_research_log.py review  DIR --taxonomy-version 3 [--changed business_model]... --note "…"
 python3 scripts/deep_research_log.py run-log firm_results_deep   # rebuild RUN_LOG.md
 uv run python scripts/deep_research_render.py DIR --webpage URL [--webpage-confidence low]
 ```
@@ -230,6 +252,27 @@ source list shows the `cite` URL. Script files often carry build hashes, e.g.
 The official homepage in the header is recorded in `webpage.json` with a
 confidence. Use `--webpage-confidence low` when the URL was inferred, e.g. from
 an e-mail domain, or could not be opened.
+
+### When the taxonomy changes
+
+`taxonomy.yml` has its own `version` and a dated history at its top. A change to
+an id or a rule bumps it. The research protocol is unchanged, so the method
+version stays the same.
+
+After a bump, every finished profile is checked against the changes before it is
+rendered again; the render script enforces this. The research is not redone. For
+each profile:
+
+1. Read its labels and evidence against the new rules.
+2. Edit `segmentation.json` where a label changes, with evidence from pages the log
+   already lists, and set `taxonomy_version` to the new version.
+3. Run `review --taxonomy-version N`, with `--changed` naming each edited key, or
+   no `--changed` when every label stood, and a note on what was checked.
+4. Render again. A review that changed a label adds the `**Relabelled:**` header
+   line, and RUN_LOG.md shows its time in the `relabelled` column.
+
+`researched_at` never moves: a relabelled profile is still only as fresh as its
+research.
 
 ## Known limits
 
@@ -273,6 +316,12 @@ for 사람인.
 Profiles made under v1 are not re-run. They keep `deep-research-v1` in their logs
 and headers and have no `identity` field: RUN_LOG.md shows "–", and re-rendering
 does not apply the identity check.
+
+Taxonomy version 3 (2026-11-15, after batch 6) changed the classification rules,
+not the protocol, so the method stays v2. It also changed how labels are recorded:
+`taxonomy_version` in `segmentation.json` and in new logs, the `review` command,
+and the `Relabelled` header line. All 61 profiles made before it were reviewed
+against version 3 (see "When the taxonomy changes").
 
 ### `deep-research-v1` (2026-11-14)
 

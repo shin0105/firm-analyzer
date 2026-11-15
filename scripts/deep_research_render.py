@@ -31,6 +31,10 @@ MAX_SOURCES = 40
 #: size_tier comes from the roster row itself, whoever the firm turns out to be.
 IDENTITY_CAPPED_AXES = ("job_industry", "sector", "verticals", "business_model", "value_chain")
 CONFIDENCE_RANK = {"low": 0, "medium": 1, "high": 2}
+#: Logs started before `init` recorded taxonomy_version (2026-11-15) were all labelled
+#: under taxonomy version 2: it was committed at 2026-11-14 23:52 and the first profile
+#: was started at 23:55, with no change to taxonomy.yml until version 3.
+UNRECORDED_TAXONOMY_VERSION = "2"
 
 
 def header_time(iso: str) -> str:
@@ -82,6 +86,33 @@ def identity_problems(segmentation: dict, log: dict) -> list[str]:
     ]
 
 
+def taxonomy_problems(segmentation: dict, log: dict, taxonomy: dict) -> list[str]:
+    """Labels that don't follow the current taxonomy, or changed rules without a review.
+
+    segmentation.json must name the taxonomy.yml version its labels follow, and
+    that must be the current one. When it is newer than the version the research
+    started under, a `review` in the log must record the check.
+    """
+    current = str(taxonomy.get("version"))
+    labelled = segmentation.get("taxonomy_version")
+    if labelled != current:
+        return [f"segmentation.json taxonomy_version is {labelled or 'missing'} but taxonomy.yml "
+                f"is version {current}: check the labels against the version history in "
+                "taxonomy.yml, record it with `deep_research_log.py review`, then set taxonomy_version"]
+    started = str(log.get("taxonomy_version") or UNRECORDED_TAXONOMY_VERSION)
+    reviewed = {str(r.get("taxonomy_version")) for r in log.get("reviews") or []}
+    if labelled != started and labelled not in reviewed:
+        return [f"labels follow taxonomy v{labelled}, the research started under v{started}, "
+                f"and no review in research_log.json records a check against v{labelled}"]
+    return []
+
+
+def last_relabel(log: dict) -> dict | None:
+    """The latest review that changed a label, if any."""
+    changed = [r for r in log.get("reviews") or [] if r.get("changed")]
+    return max(changed, key=lambda r: r["reviewed_at"]) if changed else None
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("dir")
@@ -122,6 +153,9 @@ def main() -> None:
     if capped:
         sys.exit("confidence exceeds the identity level; lower it or revisit identity: "
                  + "; ".join(capped))
+    stale = taxonomy_problems(segmentation, log, taxonomy)
+    if stale:
+        sys.exit("; ".join(stale))
 
     categories = load_config().get("categories", [])
     names = {c["id"]: c.get("name", c["id"]) for c in categories}
@@ -133,8 +167,13 @@ def main() -> None:
         f"**Address:** {log['roster']['소재지']}",
         f"**Category:** {names.get(category_id, category_id)}",
         f"**Researched:** {header_time(log['researched_at'])}",
-        f"**Method:** {log['method_version']} (Claude Code, in-session)",
+        f"**Method:** {log['method_version']} (Claude Code, in-session), "
+        f"taxonomy v{segmentation['taxonomy_version']}",
     ]
+    relabel = last_relabel(log)
+    if relabel:
+        header.append(f"**Relabelled:** {header_time(relabel['reviewed_at'])} "
+                      f"(taxonomy v{relabel['taxonomy_version']})")
     if args.webpage:
         header.append(f"**Official Webpage:** [{args.webpage}]({args.webpage})")
 

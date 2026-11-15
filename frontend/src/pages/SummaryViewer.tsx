@@ -91,6 +91,7 @@ function ResearchStamp({ provenance, compact }: { provenance: ResearchProvenance
       <CalendarClock size={12} aria-hidden="true" />
       조사 {when}
       {!compact && provenance.research_method && <> · {provenance.research_method}</>}
+      {!compact && provenance.relabelled_at && <> · 재분류 {provenance.relabelled_at}</>}
     </span>
   );
 }

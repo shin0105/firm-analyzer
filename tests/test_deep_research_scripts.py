@@ -23,6 +23,9 @@ def load_script(name: str):
     return module
 
 
+sys.path.insert(0, str(REPO_ROOT / "src"))
+from firm_analyzer.core import segmentation as seg  # noqa: E402
+
 log_cli = load_script("deep_research_log")
 render = load_script("deep_research_render")
 
@@ -171,5 +174,49 @@ def test_run_log_shows_identity(firm_dir, tmp_path):
     run_log("finish", firm_dir, "--identity", "medium", "--disambiguation", "x")
     run_log("run-log", tmp_path)
     table = (tmp_path / "RUN_LOG.md").read_text(encoding="utf-8")
-    assert "| identity |" in table
-    assert "| deep-research-v2 | medium |" in table
+    assert "| identity | relabelled |" in table
+    assert "| deep-research-v2 | medium | – |" in table
+
+
+CURRENT_TAXONOMY = str(seg.load_taxonomy()["version"])
+
+
+def test_init_records_the_taxonomy_version(firm_dir):
+    assert log_cli.taxonomy_version() == CURRENT_TAXONOMY
+    assert read_log(firm_dir)["taxonomy_version"] == CURRENT_TAXONOMY
+
+
+def test_review_records_a_relabel(firm_dir, tmp_path):
+    with pytest.raises(subprocess.CalledProcessError):  # not finished yet
+        run_log("review", firm_dir, "--taxonomy-version", 3, "--note", "x")
+    run_log("finish", firm_dir, "--identity", "high", "--disambiguation", "x")
+    with pytest.raises(subprocess.CalledProcessError):  # not a segmentation key
+        run_log("review", firm_dir, "--taxonomy-version", 3, "--changed", "colour", "--note", "x")
+    run_log("review", firm_dir, "--taxonomy-version", 3, "--note", "v3 규칙 해당 없음")
+    assert log_cli.last_relabel(read_log(firm_dir)) is None
+    run_log("review", firm_dir, "--taxonomy-version", 3, "--changed", "business_model",
+            "--changed", "business_model", "--note", "교재 판매 → content_sales")
+    reviews = read_log(firm_dir)["reviews"]
+    assert [r["changed"] for r in reviews] == [[], ["business_model"]]
+    assert render.last_relabel(read_log(firm_dir)) == reviews[1]
+    run_log("run-log", tmp_path)
+    table = (tmp_path / "RUN_LOG.md").read_text(encoding="utf-8")
+    assert f"| high | {reviews[1]['reviewed_at']} |" in table
+
+
+def test_labels_must_follow_the_current_taxonomy():
+    taxonomy = {"version": 3}
+    started_now = {"taxonomy_version": "3"}
+    assert render.taxonomy_problems({"taxonomy_version": "3"}, started_now, taxonomy) == []
+    assert "missing" in render.taxonomy_problems({}, started_now, taxonomy)[0]
+    assert "is 2 but" in render.taxonomy_problems({"taxonomy_version": "2"}, started_now, taxonomy)[0]
+
+
+def test_a_newer_taxonomy_needs_a_review():
+    taxonomy = {"version": 3}
+    labels = {"taxonomy_version": "3"}
+    unrecorded = {}  # logs from before init recorded the version were labelled under v2
+    assert "no review" in render.taxonomy_problems(labels, unrecorded, taxonomy)[0]
+    reviewed = {"reviews": [{"reviewed_at": "2026-11-15T19:40:00+09:00", "taxonomy_version": "3",
+                             "changed": [], "note": "x"}]}
+    assert render.taxonomy_problems(labels, reviewed, taxonomy) == []

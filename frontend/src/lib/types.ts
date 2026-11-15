@@ -42,8 +42,10 @@ export interface Segmentation {
 export interface ResearchProvenance {
   /** e.g. "2026-11-14 23:55 KST" */
   researched_at: string | null;
-  /** e.g. "deep-research-v1 (Claude Code, in-session)" */
+  /** e.g. "deep-research-v2 (Claude Code, in-session), taxonomy v3" */
   research_method: string | null;
+  /** e.g. "2026-11-15 19:40 KST (taxonomy v3)"; null unless a later review changed the labels */
+  relabelled_at: string | null;
 }
 
 export interface Firm {

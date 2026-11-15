@@ -274,10 +274,24 @@ def test_validation_is_idempotent_with_provenance(taxonomy):
          "sector": "ict_software", "subsector": "data_ai_solution", "verticals": ["ai_ml"],
          "business_model": "b2b_solution", "value_chain": "system_integration",
          "confidence": "medium", "evidence": {"job_industry": "기업 고객에 AI 솔루션을 판매한다."},
-         "researched_at": "2026-11-14T23:50:00+09:00", "method_version": "deep-research-v1"},
+         "researched_at": "2026-11-14T23:50:00+09:00", "method_version": "deep-research-v1",
+         "taxonomy_version": "3"},
         taxonomy,
     )
+    assert first["taxonomy_version"] == "3"
     assert seg.validate_segmentation(first, taxonomy) == first
+
+
+def test_publishers_and_online_databases_have_labels(taxonomy):
+    """Taxonomy v3: a content seller and an online database no longer need a near miss."""
+    raw = {"job_industry": {"group": "it_web_telecom", "sub": "it_portal_content"},
+           "sector": "comms_media", "subsector": "publishing_info", "verticals": [],
+           "business_model": "content_sales", "value_chain": "service_operation"}
+    result = seg.validate_segmentation(raw, taxonomy)
+    assert result["subsector"] == "publishing_info"
+    assert result["business_model"] == "content_sales"
+    digest = seg.taxonomy_digest(taxonomy)
+    assert "content_sales" in digest and "publishing_info" in digest
 
 
 def test_taxonomy_without_job_industry_still_works(taxonomy):

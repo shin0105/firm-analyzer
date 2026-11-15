@@ -417,7 +417,7 @@ def validate_segmentation(raw: Any, taxonomy: dict) -> dict:
 
 
 #: Optional string fields validate_segmentation keeps verbatim (trimmed).
-TEXT_FIELDS = ("registered_industry", "researched_at", "method_version")
+TEXT_FIELDS = ("registered_industry", "researched_at", "method_version", "taxonomy_version")
 MAX_TEXT_FIELD = 200
 
 

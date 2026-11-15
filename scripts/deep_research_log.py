@@ -13,6 +13,7 @@ module and so runs under `uv run`.
     deep_research_log.py step DIR --action read --target SCRIPT_URL --cite PAGE_URL --found "..."
     deep_research_log.py saramin DIR --url URL --field 설립일=2018-02-23 --field 업종=...
     deep_research_log.py finish DIR --identity medium --disambiguation "..." [--gap "..."]...
+    deep_research_log.py review DIR --taxonomy-version 3 [--changed business_model]... --note "..."
     deep_research_log.py run-log RESULTS_DIR   # rebuild RUN_LOG.md from every log
 """
 
@@ -20,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -34,6 +36,19 @@ ACTIONS = ("search", "read", "saramin", "note", "roster")
 IDENTITY_LEVELS = ("high", "medium", "low")
 #: Names listed per side in a roster-diff step before the rest are only counted.
 ROSTER_DIFF_NAMES = 15
+TAXONOMY_FILE = Path(__file__).resolve().parent.parent / "taxonomy.yml"
+#: segmentation.json keys a review can record as changed.
+REVIEW_AXES = ("job_industry", "sector", "subsector", "verticals", "business_model",
+               "value_chain", "profile")
+
+
+def taxonomy_version() -> str:
+    """The top-level `version:` of taxonomy.yml, read without a YAML parser."""
+    text = TAXONOMY_FILE.read_text(encoding="utf-8")
+    match = re.search(r"^version:\s*['\"]?(\w+)", text, re.M)
+    if not match:
+        sys.exit(f"{TAXONOMY_FILE} has no top-level version.")
+    return match.group(1)
 
 
 def now() -> str:
@@ -69,6 +84,8 @@ def cmd_init(args) -> None:
         "researched_at": started,
         "completed_at": None,
         "method_version": METHOD_VERSION,
+        # The rules the labels will follow; a later relabel is a `review`.
+        "taxonomy_version": taxonomy_version(),
         "model": MODEL,
         "operator": OPERATOR,
         "roster": {"year": args.year, "업종구분": args.kind, "소재지": args.address},
@@ -140,6 +157,35 @@ def cmd_finish(args) -> None:
         "identity": log["identity"],
         "steps": len(log["steps"]),
     }, ensure_ascii=False))
+
+
+def cmd_review(args) -> None:
+    """Record a later check of a finished profile's labels, e.g. against a new taxonomy.
+
+    The research itself is not redone: the note says what was checked, and
+    `changed` lists the segmentation.json keys that were edited (empty when the
+    labels stood).
+    """
+    directory = Path(args.dir)
+    log = load(directory)
+    if not log.get("completed_at"):
+        sys.exit("this research is not finished; review a profile after `finish`.")
+    stamp = now()
+    log.setdefault("reviews", []).append({
+        "reviewed_at": stamp,
+        "operator": OPERATOR,
+        "taxonomy_version": args.taxonomy_version,
+        "changed": list(dict.fromkeys(args.changed or [])),
+        "note": args.note,
+    })
+    save(directory, log)
+    print(stamp)
+
+
+def last_relabel(log: dict) -> dict | None:
+    """The latest review that changed a label, if any."""
+    changed = [r for r in log.get("reviews") or [] if r.get("changed")]
+    return max(changed, key=lambda r: r["reviewed_at"]) if changed else None
 
 
 def roster_neighbours(previous, current, address: str) -> tuple[list, list, list]:
@@ -229,6 +275,7 @@ def cmd_run_log(args) -> None:
             log.get("firm") or path.parent.name,
             log.get("method_version") or "",
             log.get("identity") or "–",  # v1 logs predate the identity level
+            (last_relabel(log) or {}).get("reviewed_at") or "–",
             searches,
             reads,
             len(log.get("gaps") or []),
@@ -242,8 +289,8 @@ def cmd_run_log(args) -> None:
         f"Rebuilt {now()} from every `{LOG_NAME}` under this folder. "
         "Method: docs/DEEP_RESEARCH.md.",
         "",
-        "| researched_at | completed_at | firm | method | identity | searches | pages read (usable) | gaps | outcome | folder |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| researched_at | completed_at | firm | method | identity | relabelled | searches | pages read (usable) | gaps | outcome | folder |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     lines += ["| " + " | ".join(str(c) for c in row) + " |" for row in rows]
     (root / "RUN_LOG.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -296,6 +343,15 @@ def main() -> None:
     p.add_argument("--disambiguation", required=True)
     p.add_argument("--gap", action="append")
     p.set_defaults(func=cmd_finish)
+
+    p = sub.add_parser("review")
+    p.add_argument("dir")
+    p.add_argument("--taxonomy-version", required=True,
+                   help="the taxonomy.yml version the labels were checked against")
+    p.add_argument("--changed", action="append", choices=REVIEW_AXES,
+                   help="a segmentation.json key that was edited (repeat; omit if none)")
+    p.add_argument("--note", required=True, help="what was checked and why")
+    p.set_defaults(func=cmd_review)
 
     p = sub.add_parser("run-log")
     p.add_argument("results_dir")

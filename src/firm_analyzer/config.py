@@ -92,11 +92,14 @@ def get_default_config():
             },
             {
                 "id": "ai_ml",
-                "name": "AI/Machine Learning",
-                "description": "Artificial Intelligence, Machine Learning, Deep Learning",
+                # Holds every ICT·소프트웨어 firm (taxonomy.yml legacy_category), not only AI.
+                "name": "AI/Software",
+                "description": "AI, software, IT services and security (the ICT·소프트웨어 sector)",
                 "keywords": [
                     "인공지능",
                     "AI",
+                    "소프트웨어",
+                    "SaaS",
                     "머신러닝",
                     "딥러닝",
                     "자연어처리",

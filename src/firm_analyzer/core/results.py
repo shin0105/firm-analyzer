@@ -201,6 +201,8 @@ def firm_record(category_id: str, category_name: str, firm_dir: Path) -> dict:
         # before summary.md carried these header lines.
         "researched_at": header.fields.get("Researched", ""),
         "research_method": header.fields.get("Method", ""),
+        # When the labels were last changed by a later review (e.g. a new taxonomy).
+        "relabelled_at": header.fields.get("Relabelled", ""),
     }
     record.update(seg.segmentation_columns(segmentation or {}))
     return record

@@ -191,6 +191,7 @@ def test_firm_row_shape(firms_client):
         "job_industry_sub": "it_solution_si",
         "researched_at": None,
         "research_method": None,
+        "relabelled_at": None,
     }
     # The snippet is the prose: no header, no 세분류 table, no Markdown.
     assert alpha["snippet"] == "사업 분야: LLM 기반 문서 검색 솔루션을 판매합니다."
@@ -305,7 +306,8 @@ def test_research_provenance_comes_from_summary_headers(monkeypatch, tmp_path):
         summary.read_text(encoding="utf-8").replace(
             "**Category:** ai_ml\n",
             "**Category:** ai_ml\n**Researched:** 2026-11-14 23:55 KST\n"
-            "**Method:** deep-research-v1 (Claude Code, in-session)\n",
+            "**Method:** deep-research-v1 (Claude Code, in-session), taxonomy v3\n"
+            "**Relabelled:** 2026-11-15 19:40 KST (taxonomy v3)\n",
         ),
         encoding="utf-8",
     )
@@ -314,7 +316,8 @@ def test_research_provenance_comes_from_summary_headers(monkeypatch, tmp_path):
     detail = client.get("/api/firms/ai_ml/조사됨").get_json()
     for record in (row, detail):
         assert record["researched_at"] == "2026-11-14 23:55 KST"
-        assert record["research_method"] == "deep-research-v1 (Claude Code, in-session)"
+        assert record["research_method"] == "deep-research-v1 (Claude Code, in-session), taxonomy v3"
+        assert record["relabelled_at"] == "2026-11-15 19:40 KST (taxonomy v3)"
     assert detail["segmentation"]["job_industry"] == {"group": "it_web_telecom", "sub": "it_solution_si"}
 
 

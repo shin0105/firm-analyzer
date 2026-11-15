@@ -301,10 +301,12 @@ def research_provenance(header) -> dict:
     """When and how a summary was researched, from its `Researched`/`Method` header lines.
 
     Both are null for summaries written before those lines existed.
+    `relabelled_at` is null unless a later review changed the labels.
     """
     return {
         "researched_at": header.fields.get("Researched") or None,
         "research_method": header.fields.get("Method") or None,
+        "relabelled_at": header.fields.get("Relabelled") or None,
     }
 
 
