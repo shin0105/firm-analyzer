@@ -27,6 +27,10 @@ from firm_analyzer.notice import AI_NOTICE_MARKDOWN, SOURCES_HEADING
 SOURCE_ACTIONS = ("read", "saramin")
 #: High enough that a profile never drops a page it read (a university reads one per lab).
 MAX_SOURCES = 40
+#: Axes whose confidence may not exceed the log's identity level. `profile` is exempt:
+#: size_tier comes from the roster row itself, whoever the firm turns out to be.
+IDENTITY_CAPPED_AXES = ("job_industry", "sector", "verticals", "business_model", "value_chain")
+CONFIDENCE_RANK = {"low": 0, "medium": 1, "high": 2}
 
 
 def header_time(iso: str) -> str:
@@ -44,7 +48,8 @@ def sources(log: dict) -> str:
     # A card recorded as not found only names the search that failed.
     urls = [card.get("url")] if card.get("url") and card.get("found") is not False else []
     urls += [
-        step["query_or_url"]
+        # A page read through its script or data feed is cited as the page itself.
+        step.get("cite") or step["query_or_url"]
         for step in log.get("steps", [])
         if step.get("action") in SOURCE_ACTIONS
         and not step.get("failed")
@@ -59,6 +64,22 @@ def sources(log: dict) -> str:
         if len(lines) >= MAX_SOURCES:
             break
     return f"{SOURCES_HEADING}\n\n" + "\n".join(lines) if lines else ""
+
+
+def identity_problems(segmentation: dict, log: dict) -> list[str]:
+    """Axis confidences that claim more than the identity check supports.
+
+    Logs from deep-research-v1 have no identity level and are not checked.
+    """
+    identity = log.get("identity")
+    if identity not in CONFIDENCE_RANK:
+        return []
+    confidence = segmentation.get("confidence") or {}
+    return [
+        f"confidence.{axis} is {confidence[axis]} but identity is {identity}"
+        for axis in IDENTITY_CAPPED_AXES
+        if CONFIDENCE_RANK.get(confidence.get(axis), 0) > CONFIDENCE_RANK[identity]
+    ]
 
 
 def main() -> None:
@@ -94,6 +115,13 @@ def main() -> None:
         sys.exit("research_log.json has no completed_at; run deep_research_log.py finish first.")
     if segmentation.get("researched_at") != log["researched_at"]:
         sys.exit("segmentation.json researched_at must equal research_log.json researched_at.")
+    if segmentation.get("method_version") != log["method_version"]:
+        sys.exit(f"segmentation.json method_version must be {log['method_version']} "
+                 "(the version research_log.json was started with).")
+    capped = identity_problems(segmentation, log)
+    if capped:
+        sys.exit("confidence exceeds the identity level; lower it or revisit identity: "
+                 + "; ".join(capped))
 
     categories = load_config().get("categories", [])
     names = {c["id"]: c.get("name", c["id"]) for c in categories}

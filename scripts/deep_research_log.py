@@ -3,13 +3,16 @@
 
 Every timestamp in research_log.json comes from this script reading the system
 clock in KST, so no date in a profile is ever typed by hand. Standard library
-only; run it with any Python 3.9+.
+only, except `roster-diff`, which reads the rosters with the repository's roster
+module and so runs under `uv run`.
 
     deep_research_log.py now
     deep_research_log.py init DIR --firm NAME --year 2026 --kind 중소기업 --address ADDR
+    deep_research_log.py roster-diff DIR [--data data]   # firms that left/joined at this address
     deep_research_log.py step DIR --action search --target "query or url" --found "..."
+    deep_research_log.py step DIR --action read --target SCRIPT_URL --cite PAGE_URL --found "..."
     deep_research_log.py saramin DIR --url URL --field 설립일=2018-02-23 --field 업종=...
-    deep_research_log.py finish DIR --disambiguation "..." [--gap "..."]...
+    deep_research_log.py finish DIR --identity medium --disambiguation "..." [--gap "..."]...
     deep_research_log.py run-log RESULTS_DIR   # rebuild RUN_LOG.md from every log
 """
 
@@ -21,12 +24,16 @@ import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-METHOD_VERSION = "deep-research-v1"
+METHOD_VERSION = "deep-research-v2"
 MODEL = "claude-opus-5-5"
 OPERATOR = "claude-code-session"
 LOG_NAME = "research_log.json"
 KST = timezone(timedelta(hours=9), "KST")
-ACTIONS = ("search", "read", "saramin", "note")
+ACTIONS = ("search", "read", "saramin", "note", "roster")
+#: How sure we are that the sources describe the firm on the roster row (DEEP_RESEARCH.md).
+IDENTITY_LEVELS = ("high", "medium", "low")
+#: Names listed per side in a roster-diff step before the rest are only counted.
+ROSTER_DIFF_NAMES = 15
 
 
 def now() -> str:
@@ -83,6 +90,11 @@ def cmd_step(args) -> None:
         "accessed_at": stamp,
         "found": args.found or "nothing found",
     }
+    if args.cite:
+        # The page a reader should open when the text came from its script or data feed.
+        if not args.cite.startswith(("http://", "https://")):
+            sys.exit("--cite must be an http(s) URL.")
+        step["cite"] = args.cite
     if args.failed or is_failed(step):
         step["failed"] = True
     log["steps"].append(step)
@@ -117,6 +129,7 @@ def cmd_finish(args) -> None:
     directory = Path(args.dir)
     log = load(directory)
     log["completed_at"] = now()
+    log["identity"] = args.identity
     log["disambiguation"] = args.disambiguation
     log["gaps"] = list(args.gap or [])
     save(directory, log)
@@ -124,8 +137,71 @@ def cmd_finish(args) -> None:
         "researched_at": log["researched_at"],
         "header_researched": header_time(log["researched_at"]),
         "method_version": log["method_version"],
+        "identity": log["identity"],
         "steps": len(log["steps"]),
     }, ensure_ascii=False))
+
+
+def roster_neighbours(previous, current, address: str) -> tuple[list, list]:
+    """Rows at `address` that left the roster since `previous`, and rows new in `current`.
+
+    A firm counts as gone or new only if its name (legal form ignored) is
+    absent from the whole other roster, so a firm that merely moved address
+    is not reported. Both frames are normalised rosters.
+    """
+    from firm_analyzer.core.roster import firm_key
+
+    previous_keys = set(previous["업체명"].map(firm_key))
+    current_keys = set(current["업체명"].map(firm_key))
+
+    def rows(frame, others):
+        here = frame[frame["소재지"] == address]
+        return [
+            {"업종구분": row.get("업종구분", ""), "업체명": row["업체명"], "소재지": row["소재지"]}
+            for row in here.to_dict(orient="records")
+            if firm_key(row["업체명"]) not in others
+        ]
+
+    return rows(previous, current_keys), rows(current, previous_keys)
+
+
+def roster_diff_summary(gone: list, new: list, previous_year: int, year: int) -> str:
+    if not gone and not new:
+        return f"no firm left or joined the roster at this address between {previous_year} and {year}"
+
+    def names(rows):
+        listed = "; ".join(f"{r['업체명']} [{r['업종구분']}]" for r in rows[:ROSTER_DIFF_NAMES])
+        extra = len(rows) - ROSTER_DIFF_NAMES
+        return (listed + (f"; … +{extra} more" if extra > 0 else "")) or "none"
+
+    return f"gone since {previous_year}: {names(gone)} | new in {year}: {names(new)}"
+
+
+def cmd_roster_diff(args) -> None:
+    from firm_analyzer.core import roster  # repository code: run with `uv run`
+
+    directory = Path(args.dir)
+    log = load(directory)
+    year = int(log["roster"]["year"])
+    address = " ".join(str(log["roster"]["소재지"]).split())
+    paths = {y: Path(args.data) / roster.roster_filename(y) for y in (year - 1, year)}
+    missing = [str(p) for p in paths.values() if not p.exists()]
+    if missing:
+        sys.exit(f"roster not found: {', '.join(missing)}")
+    previous, current = (roster.normalize_roster(roster.read_roster(paths[y])) for y in (year - 1, year))
+    gone, new = roster_neighbours(previous, current, address)
+
+    stamp = now()
+    log["steps"].append({
+        "action": "roster",
+        "query_or_url": f"{paths[year - 1].as_posix()} -> {paths[year].as_posix()} @ {address}",
+        "accessed_at": stamp,
+        "found": roster_diff_summary(gone, new, year - 1, year),
+    })
+    save(directory, log)
+    print(json.dumps({"accessed_at": stamp, "address": address,
+                      f"gone_since_{year - 1}": gone, f"new_in_{year}": new},
+                     ensure_ascii=False, indent=1))
 
 
 def cmd_run_log(args) -> None:
@@ -142,6 +218,7 @@ def cmd_run_log(args) -> None:
             log.get("completed_at") or "",
             log.get("firm") or path.parent.name,
             log.get("method_version") or "",
+            log.get("identity") or "–",  # v1 logs predate the identity level
             searches,
             reads,
             len(log.get("gaps") or []),
@@ -155,8 +232,8 @@ def cmd_run_log(args) -> None:
         f"Rebuilt {now()} from every `{LOG_NAME}` under this folder. "
         "Method: docs/DEEP_RESEARCH.md.",
         "",
-        "| researched_at | completed_at | firm | method | searches | pages read (usable) | gaps | outcome | folder |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| researched_at | completed_at | firm | method | identity | searches | pages read (usable) | gaps | outcome | folder |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     lines += ["| " + " | ".join(str(c) for c in row) + " |" for row in rows]
     (root / "RUN_LOG.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -185,7 +262,15 @@ def main() -> None:
     p.add_argument("--found", default="")
     p.add_argument("--failed", action="store_true",
                    help="the page returned no usable content (error, block, empty)")
+    p.add_argument("--cite", default="",
+                   help="page URL to list as the source when --target is the script or "
+                        "data feed the page's text was read from")
     p.set_defaults(func=cmd_step)
+
+    p = sub.add_parser("roster-diff")
+    p.add_argument("dir")
+    p.add_argument("--data", default="data", help="folder with <year>_전문연구요원_인원배정.csv")
+    p.set_defaults(func=cmd_roster_diff)
 
     p = sub.add_parser("saramin")
     p.add_argument("dir")
@@ -196,6 +281,8 @@ def main() -> None:
 
     p = sub.add_parser("finish")
     p.add_argument("dir")
+    p.add_argument("--identity", choices=IDENTITY_LEVELS, required=True,
+                   help="how sure the sources describe the roster row's firm")
     p.add_argument("--disambiguation", required=True)
     p.add_argument("--gap", action="append")
     p.set_defaults(func=cmd_finish)
