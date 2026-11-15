@@ -52,15 +52,21 @@ is under [Version history](#version-history).
    기술연구소, 중앙연구소 …) and the legal form ((주), 주식회사) to get the company name.
 2. **Roster comparison, when the row names no company** (new in v2). Some rows
    carry only a lab name, e.g. "AI Agent Lab 연구소". For those, run
-   `deep_research_log.py roster-diff DIR` before anything else. It logs, as a
-   `roster` step, the firms at the same 소재지 that left the roster since the
-   previous year and the ones that are new. A firm only counts if its name, with
-   the legal form ignored, is missing from the whole other list, so firms that
-   just moved address drop out. A firm that left the same road the year the
-   unnamed row appeared is a candidate parent. Check every candidate the step
-   lists against its own sources (address, business, lab naming) and say in the
-   disambiguation why the others were ruled out. A parent found only this way
-   gives identity `low`.
+   `deep_research_log.py roster-diff DIR` before anything else. It logs a
+   `roster` step with three lists for the same 소재지: firms that left the roster
+   since the previous year, firms that are new, and firms listed there in both
+   years. A firm counts as gone or new only if its name, with the legal form
+   ignored, is missing from the whole other list, so firms that just moved
+   address drop out.
+   - If the unnamed row is new, a firm that left the same road that year is a
+     candidate parent (the "AI Agent Lab" case).
+   - If the unnamed row is in the "both years" list, it was already unnamed last
+     year. The other firms on that road in either year are the candidates, e.g.
+     a firm whose other lab is listed by name.
+
+   Check every candidate against its own sources (address, business, lab naming)
+   and say in the disambiguation why the others were ruled out. A parent found
+   only this way gives identity `low`.
 3. **사람인 company card.** Search `saramin.co.kr/zf_user/search/company?searchword=<name>`.
    Pick the result whose address matches the roster 소재지. From it, record 설립일,
    대표자, registered 업종, 매출 (with year), 평균연봉, address, and the number of
@@ -254,6 +260,10 @@ steps:
 | Step 2: compare with the previous year's roster when a row names no company, using `roster-diff` | Batch 3. "AI Agent Lab 연구소" had no company name, and a manual comparison with the 2025 roster pointed to (주)이스트소프트. |
 | Step 6: record an identity level with `finish --identity`; it caps label confidence. Identity is `medium` when only the roster address is unconfirmed | Batch 4. Four of 10 roster addresses appeared in no source, though name, business and 사람인 card agreed. v1 said `low` on any mismatch; the agents used `medium`. |
 | `step --cite` for pages read through their scripts | Batch 5. 텔레칩스's source list linked to a hashed script file. |
+
+Before any v2 profile was made, `roster-diff` gained its "here in both years"
+list. Its first real use was an unnamed row that was already unnamed in 2025, and
+the gone/new lists alone didn't show the other firms on that road.
 
 The render script now also refuses a `segmentation.json` whose `method_version`
 differs from the log's. The Tools section now describes how the batches were

@@ -112,9 +112,19 @@ def test_roster_neighbours_skips_moves_renames_and_other_roads():
         ("중소기업", "감마 연구소", "서울특별시 강남구 테헤란로"),
         ("중소기업", "델타 연구소", ROAD + "22길"),             # a different road
     ])
-    gone, new = log_cli.roster_neighbours(previous, current, ROAD)
+    gone, new, stayed = log_cli.roster_neighbours(previous, current, ROAD)
     assert [r["업체명"] for r in gone] == ["(주)이스트 A.I. Human Lab (연구소)"]
     assert [r["업체명"] for r in new] == ["AI Agent Lab 연구소"]
+    assert [r["업체명"] for r in stayed] == ["㈜베타 연구소"]
+
+
+def test_unnamed_row_already_listed_last_year_shows_as_stayed():
+    previous = roster([("벤처기업부설연구소", "인공지능 연구소", ROAD), ("벤처기업부설연구소", "알파(주) 연구소", ROAD)])
+    current = roster([("중소기업", "인공지능 연구소", ROAD)])
+    gone, new, stayed = log_cli.roster_neighbours(previous, current, ROAD)
+    assert [r["업체명"] for r in gone] == ["알파(주) 연구소"]
+    assert new == []
+    assert [r["업체명"] for r in stayed] == ["인공지능 연구소"]
 
 
 def test_roster_diff_summary_counts_past_the_cap():
@@ -122,8 +132,9 @@ def test_roster_diff_summary_counts_past_the_cap():
     summary = log_cli.roster_diff_summary(rows, [], 2025, 2026)
     assert summary.startswith("gone since 2025: firm0 [중소기업]")
     assert "… +2 more" in summary
-    assert summary.endswith("new in 2026: none")
-    assert log_cli.roster_diff_summary([], [], 2025, 2026).startswith("no firm left or joined")
+    assert "| new in 2026: none |" in summary
+    assert summary.endswith("here in both years: none")
+    assert log_cli.roster_diff_summary([], [], 2025, 2026).startswith("no firm listed")
 
 
 def test_roster_diff_logs_a_step(firm_dir, tmp_path):
@@ -141,11 +152,13 @@ def test_roster_diff_logs_a_step(firm_dir, tmp_path):
 
     out = json.loads(run_log("roster-diff", firm_dir, "--data", data))
     assert [r["업체명"] for r in out["gone_since_2025"]] == ["(주)이스트 A.I. Human Lab (연구소)"]
+    assert [r["업체명"] for r in out["here_in_both_years"]] == ["엡실론 연구소"]
     step = read_log(firm_dir)["steps"][-1]
     assert step["action"] == "roster"
     assert step["query_or_url"].endswith(f"@ {ROAD}")
-    assert "(주)이스트 A.I. Human Lab (연구소)" in step["found"]
-    assert "엡실론" not in step["found"]
+    assert "gone since 2025: (주)이스트 A.I. Human Lab (연구소)" in step["found"]
+    assert "new in 2026: AI Agent Lab 연구소 [중견기업]" in step["found"]
+    assert step["found"].endswith("here in both years: 엡실론 연구소 [중소기업]")
     assert render.sources(read_log(firm_dir)) == ""  # a roster comparison is not a web source
 
 

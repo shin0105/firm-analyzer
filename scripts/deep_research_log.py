@@ -142,39 +142,48 @@ def cmd_finish(args) -> None:
     }, ensure_ascii=False))
 
 
-def roster_neighbours(previous, current, address: str) -> tuple[list, list]:
-    """Rows at `address` that left the roster since `previous`, and rows new in `current`.
+def roster_neighbours(previous, current, address: str) -> tuple[list, list, list]:
+    """Rows at `address`: gone since `previous`, new in `current`, and listed there in both.
 
     A firm counts as gone or new only if its name (legal form ignored) is
     absent from the whole other roster, so a firm that merely moved address
-    is not reported. Both frames are normalised rosters.
+    is not reported. "Both" catches an unnamed row that was already on last
+    year's list, where gone/new alone show nothing. Both frames are
+    normalised rosters.
     """
     from firm_analyzer.core.roster import firm_key
 
     previous_keys = set(previous["업체명"].map(firm_key))
     current_keys = set(current["업체명"].map(firm_key))
+    previous_here = set(previous.loc[previous["소재지"] == address, "업체명"].map(firm_key))
 
-    def rows(frame, others):
+    def rows(frame, keep):
         here = frame[frame["소재지"] == address]
         return [
             {"업종구분": row.get("업종구분", ""), "업체명": row["업체명"], "소재지": row["소재지"]}
             for row in here.to_dict(orient="records")
-            if firm_key(row["업체명"]) not in others
+            if keep(firm_key(row["업체명"]))
         ]
 
-    return rows(previous, current_keys), rows(current, previous_keys)
+    return (
+        rows(previous, lambda key: key not in current_keys),
+        rows(current, lambda key: key not in previous_keys),
+        rows(current, lambda key: key in previous_here),
+    )
 
 
-def roster_diff_summary(gone: list, new: list, previous_year: int, year: int) -> str:
-    if not gone and not new:
-        return f"no firm left or joined the roster at this address between {previous_year} and {year}"
+def roster_diff_summary(gone: list, new: list, previous_year: int, year: int,
+                        stayed: list = ()) -> str:
+    if not gone and not new and not stayed:
+        return f"no firm listed at this address in {previous_year} or {year}"
 
     def names(rows):
         listed = "; ".join(f"{r['업체명']} [{r['업종구분']}]" for r in rows[:ROSTER_DIFF_NAMES])
         extra = len(rows) - ROSTER_DIFF_NAMES
         return (listed + (f"; … +{extra} more" if extra > 0 else "")) or "none"
 
-    return f"gone since {previous_year}: {names(gone)} | new in {year}: {names(new)}"
+    return (f"gone since {previous_year}: {names(gone)} | new in {year}: {names(new)}"
+            f" | here in both years: {names(list(stayed))}")
 
 
 def cmd_roster_diff(args) -> None:
@@ -189,18 +198,19 @@ def cmd_roster_diff(args) -> None:
     if missing:
         sys.exit(f"roster not found: {', '.join(missing)}")
     previous, current = (roster.normalize_roster(roster.read_roster(paths[y])) for y in (year - 1, year))
-    gone, new = roster_neighbours(previous, current, address)
+    gone, new, stayed = roster_neighbours(previous, current, address)
 
     stamp = now()
     log["steps"].append({
         "action": "roster",
         "query_or_url": f"{paths[year - 1].as_posix()} -> {paths[year].as_posix()} @ {address}",
         "accessed_at": stamp,
-        "found": roster_diff_summary(gone, new, year - 1, year),
+        "found": roster_diff_summary(gone, new, year - 1, year, stayed),
     })
     save(directory, log)
     print(json.dumps({"accessed_at": stamp, "address": address,
-                      f"gone_since_{year - 1}": gone, f"new_in_{year}": new},
+                      f"gone_since_{year - 1}": gone, f"new_in_{year}": new,
+                      "here_in_both_years": stayed},
                      ensure_ascii=False, indent=1))
 
 
