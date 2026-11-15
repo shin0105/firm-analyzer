@@ -65,6 +65,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("dir")
     parser.add_argument("--webpage", default="")
+    parser.add_argument(
+        "--webpage-confidence", choices=("high", "medium", "low"), default=None,
+        help="how sure the homepage URL is the firm's own: low when it was inferred "
+             "(e.g. from an e-mail domain) or could not be opened (default: high, "
+             "or the value already in webpage.json)",
+    )
     parser.add_argument("--results", default="firm_results_deep")
     args = parser.parse_args()
 
@@ -72,9 +78,12 @@ def main() -> None:
     log = json.loads((firm_dir / "research_log.json").read_text(encoding="utf-8"))
     raw = json.loads((firm_dir / "segmentation.json").read_text(encoding="utf-8"))
     body = (firm_dir / "body.md").read_text(encoding="utf-8").strip()
-    if not args.webpage and (firm_dir / "webpage.json").exists():
+    if (firm_dir / "webpage.json").exists():
         # Re-rendering in place keeps the homepage recorded on the first render.
-        args.webpage = json.loads((firm_dir / "webpage.json").read_text(encoding="utf-8")).get("url", "")
+        recorded = json.loads((firm_dir / "webpage.json").read_text(encoding="utf-8"))
+        args.webpage = args.webpage or recorded.get("url", "")
+        args.webpage_confidence = args.webpage_confidence or recorded.get("confidence")
+    args.webpage_confidence = args.webpage_confidence or "high"
 
     taxonomy = seg.load_taxonomy()
     segmentation = seg.validate_segmentation(raw, taxonomy)
@@ -111,7 +120,8 @@ def main() -> None:
     (firm_dir / "summary.md").write_text("\n\n".join(p for p in parts if p) + "\n", encoding="utf-8")
     if args.webpage:
         (firm_dir / "webpage.json").write_text(
-            json.dumps({"url": args.webpage, "confidence": "high", "source": log["method_version"]},
+            json.dumps({"url": args.webpage, "confidence": args.webpage_confidence,
+                        "source": log["method_version"]},
                        ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
         )
