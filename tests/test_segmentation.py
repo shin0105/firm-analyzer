@@ -294,6 +294,25 @@ def test_publishers_and_online_databases_have_labels(taxonomy):
     assert "content_sales" in digest and "publishing_info" in digest
 
 
+@pytest.mark.parametrize("raw", [
+    # Taxonomy v4: labels for gaps the deep-research pilot recorded under v3.
+    {"sector": "ict_software", "subsector": "consumer_internet", "business_model": "b2c_service"},
+    {"sector": "comms_media", "subsector": "adtech", "business_model": "affiliate_service"},
+    {"sector": "consumer_commerce", "subsector": "mobility_service", "business_model": "managed_service"},
+    {"sector": "consumer_commerce", "subsector": "ecommerce_platform", "business_model": "own_brand_goods"},
+    {"sector": "ict_software", "subsector": "security", "business_model": "resale_distribution"},
+    {"sector": "semiconductor_hardware", "subsector": "design_service_eda", "business_model": "rnd_service"},
+    {"sector": "bio_health", "subsector": "research_tools", "business_model": "hardware_product"},
+    {"sector": "mobility_machinery", "subsector": "marine_shipbuilding", "business_model": "b2b_solution"},
+    {"sector": "chem_materials_energy", "subsector": "power_generation", "business_model": "si_consulting"},
+])
+def test_v4_gap_labels_validate_unchanged(taxonomy, raw):
+    result = seg.validate_segmentation({**raw, "verticals": ["geospatial_space"]}, taxonomy)
+    for key, value in raw.items():
+        assert result[key] == value
+    assert result["verticals"] == ["geospatial_space"]
+
+
 def test_taxonomy_without_job_industry_still_works(taxonomy):
     stripped = {k: v for k, v in taxonomy.items() if k != "job_industry"}
     assert not seg.has_job_industry(stripped)

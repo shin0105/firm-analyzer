@@ -29,6 +29,17 @@
 # rules that produced it.
 #
 # Version history
+#   4 (2026-11-16)  The 32 gaps recorded in deep-research batches 7–19:
+#                   subsectors consumer_internet, design_service_eda,
+#                   research_tools, marine_shipbuilding, power_generation
+#                   and mobility_service; business models affiliate_service,
+#                   managed_service, resale_distribution and own_brand_goods;
+#                   vertical geospatial_space; written rules for vehicle
+#                   autonomy, CCTV/video analytics, quantum, dev tools,
+#                   SW/AI verification, broadcast software, ITS, defence
+#                   software, embedded and index licences, test and meter
+#                   equipment, medical-imaging AI, seeds, shaped ceramic
+#                   parts, building-energy engineering and map production.
 #   3 (2026-11-15)  Gaps found in the deep-research pilot (batch 6):
 #                   business model content_sales (books, workbooks, databases,
 #                   news sold as content); comms_media subsector publishing_info
@@ -37,7 +48,7 @@
 #                   job_industry.
 #   2 (2026-11-14)  job_industry axis (사람인 업종) and its rules.
 
-version: 3
+version: 4
 
 # ---------------------------------------------------------------------------
 # Axis 1 — Sector and subsector (single label, hierarchical)
@@ -56,9 +67,12 @@ sectors:
       - id: app_platform_sw
         name: 응용SW·플랫폼
         keywords: [업무용SW, ERP, CRM, 협업툴, B2B SaaS]
+      - id: consumer_internet
+        name: 인터넷·모바일 서비스(B2C)
+        keywords: [소비자 앱, 커뮤니티, SNS, 영상채팅, 리워드 앱, 포털, 소비자용 SW]
       - id: system_infra_sw
-        name: 시스템SW·인프라
-        keywords: [OS, DBMS, 미들웨어, 가상화, 클라우드 인프라, 쿠버네티스]
+        name: 시스템SW·인프라·개발도구
+        keywords: [OS, DBMS, 미들웨어, 가상화, 클라우드 인프라, 쿠버네티스, 개발도구, 테스트 자동화]
       - id: data_ai_solution
         name: 데이터·AI 솔루션
         keywords: [인공지능, 머신러닝, 데이터분석, MLOps, 추천엔진, LLM]
@@ -74,6 +88,15 @@ sectors:
     distinguish:
       - 자체 제품을 여러 고객에게 반복 판매하면 응용SW·플랫폼, 고객별 맞춤 구축을 프로젝트 단가로 청구하면 IT서비스·SI.
       - AI를 사내 업무 효율화에만 쓰는 회사는 data_ai_solution이 아니다. AI 모델·알고리즘 자체가 판매 대상이거나 핵심 차별점일 때만 해당한다.
+      - app_platform_sw 는 기업·기관 고객용 소프트웨어다. 개인 이용자가 직접 쓰는 앱·웹 서비스와 소비자용 소프트웨어(광고·인앱결제·개인 구독으로 수익화)는 consumer_internet 이며, 광고 매출이 커도 자사 앱을 운영하면 consumer_internet 이다. AI 챗·AI 검색·AI 음성 생성처럼 AI 모델 자체가 서비스면 data_ai_solution 규칙이 우선한다.
+      - 아바타 꾸미기·소셜 앱은 레벨·아이템 과금 같은 게임 요소가 수익의 중심이면 game, 대화·커뮤니티가 중심이면 consumer_internet.
+      - 개발·테스트·배포 도구는 system_infra_sw. 단 AI 모델이 제품의 핵심 차별점이면 data_ai_solution 규칙이 우선한다.
+      - CCTV·영상관제 소프트웨어는 물리보안이라 security(정보보안)가 아니다. 영상 저장·관제 플랫폼(VMS)·통합관제가 주력이면 app_platform_sw, 객체 검출·이상행동 탐지 같은 영상분석 AI가 판매 대상이면 data_ai_solution 이며, 둘 다 vertical computer_vision 을 붙인다.
+      - 양자 기술: 양자 알고리즘·응용 SW는 app_platform_sw, 양자컴퓨터 제어·컴파일러·클라우드 접속 같은 기반 SW는 system_infra_sw, 양자암호·PQC 제품은 security, 큐비트·광원·극저온 장비 같은 하드웨어는 semiconductor_hardware › sensor_optics. 모두 vertical quantum 을 붙인다.
+      - SW·AI 품질 검증, 신뢰성 평가, 데이터 품질 컨설팅을 용역으로 하면 it_service_si(사람인 IT컨설팅). 물리·화학·전기 시험과 인증은 research_institute › testing_certification.
+      - 방송·OTT 사업자용 인코딩·송출 소프트웨어(전용 장비에 담아 팔아도)는 app_platform_sw. 방송 채널·OTT 서비스를 직접 운영하면 comms_media › broadcast_media, 전송 하드웨어를 주로 만들면 comms_media › network_equipment.
+      - 지능형교통(ITS)·도시 관제: 발주기관별 구축·유지보수 용역이 주력이면 it_service_si, 같은 제품을 여러 기관에 반복 공급하면 app_platform_sw, 신호제어기·검지기 같은 현장 장비를 만들어 설치하면 construction_infra › smart_city_energy.
+      - 국방 고객용 소프트웨어(합성데이터, XR 훈련, 시뮬레이터 SW)는 고객이 군·방산업체여도 ict_software 이고 용도는 evidence 에 적는다. 무기체계·드론·위성 하드웨어를 만들면 mobility_machinery › aerospace_defense.
 
   - id: semiconductor_hardware
     name: 반도체·전자부품
@@ -85,9 +108,12 @@ sectors:
       - id: fabless_design
         name: 반도체 설계(팹리스)
         keywords: [팹리스, IP, SoC, ASIC, RTL, 설계자산, NPU, AP]
+      - id: design_service_eda
+        name: 디자인하우스·EDA
+        keywords: [디자인하우스, DSP, 설계서비스, 주문형반도체 설계, EDA, 검증툴]
       - id: semi_materials
-        name: 반도체 소재
-        keywords: [포토레지스트, CMP, 전구체, 특수가스, 웨이퍼 소재]
+        name: 반도체 소재·공정 소모품
+        keywords: [포토레지스트, CMP, 전구체, 특수가스, 웨이퍼 소재, 펠리클, 포커스링]
       - id: semi_equipment
         name: 반도체·디스플레이 장비
         keywords: [식각장비, 증착, 검사장비, 노광, 세정장비, 공정장비]
@@ -102,7 +128,8 @@ sectors:
         keywords: [센서, 이미지센서, 라이다, 렌즈, 광모듈, MEMS]
     distinguish:
       - 설계 IP를 보유하고 생산은 외주하면 fabless_design, 타사 설계를 위탁 생산하면 value_chain=parts 의 파운드리로 보고 sector 는 semiconductor_hardware 유지.
-      - 반도체를 "만드는 장비"를 제조하면 semi_equipment, 반도체 공정에 투입되는 화학물·가스라면 semi_materials.
+      - 반도체를 "만드는 장비"를 제조하면 semi_equipment, 반도체 공정에 투입되는 화학물·가스라면 semi_materials. 공정 중 소모·교체되는 부품(펠리클, 포커스링)도 semi_materials 다.
+      - 고객이 소유할 칩을 위탁 설계·검증·양산 지원하는 디자인하우스와 EDA 툴 공급사는 design_service_eda, 자사 칩이나 설계자산(IP)을 판매하면 fabless_design.
       - 최종 산출물이 화합물·원재료 형태면 chem_materials_energy, 기능을 갖춘 부품·모듈이면 semiconductor_hardware.
 
   - id: bio_health
@@ -121,6 +148,9 @@ sectors:
       - id: digital_health
         name: 디지털헬스
         keywords: [디지털치료제, 의료AI, 원격의료, 건강관리앱, EMR]
+      - id: research_tools
+        name: 연구장비·생명과학 도구
+        keywords: [연구용 장비, 현미경, 세포분석, 시약, 실험실 자동화, 바이오 연구도구]
       - id: cro_cdmo
         name: CRO·CDMO·수탁분석
         keywords: [위탁개발, 위탁생산, CRO, CDMO, 비임상, 분석시험]
@@ -129,7 +159,8 @@ sectors:
         keywords: [화장품, 기능성식품, 건강기능식품, 원료, 발효]
     distinguish:
       - 자체 파이프라인과 적응증을 보유하면 drug_discovery, 타사 물질을 위탁 개발·생산·분석하면 cro_cdmo.
-      - 의료영상을 판독하는 AI 제품은 digital_health(sector) + 컴퓨터비전·AI(vertical) 로 함께 태그한다.
+      - 의료영상을 판독·정량분석하거나 화질을 개선·재구성하는 AI 소프트웨어는 digital_health(sector) + 컴퓨터비전·AI(vertical) 로 함께 태그한다. 영상·진단 장비 하드웨어를 만들면 diagnostics_device.
+      - 연구실·제약사가 연구용으로 쓰는 장비·시약(진단·치료용 의료기기 인허가가 없는 것)은 research_tools, 진단·치료 목적의 의료기기는 diagnostics_device. 실험실 자동화 장비도 research_tools 이지만, 회사 매출이 다른 사업 중심이면 그 사업으로 분류한다.
 
   - id: finance
     name: 금융·핀테크
@@ -172,14 +203,21 @@ sectors:
       - id: aerospace_defense
         name: 항공우주·방위
         keywords: [항공, 우주, 위성, 발사체, 방산, 드론, 무기체계]
+      - id: marine_shipbuilding
+        name: 조선·해양
+        keywords: [조선, 선박, 해양플랜트, 선박 자율운항, 항해장비, 해양로봇]
       - id: robotics_automation
         name: 로봇·자동화
         keywords: [로봇, 협동로봇, 물류자동화, 스마트팩토리, FA]
       - id: industrial_machinery
-        name: 산업기계·정밀기계
-        keywords: [공작기계, 정밀가공, 펌프, 유압, 계측기]
+        name: 산업기계·정밀기계·검사장비
+        keywords: [공작기계, 정밀가공, 펌프, 유압, 계측기, 검사장비, 측정장비, 보안검색장비]
     distinguish:
       - 로봇 하드웨어를 제조하면 robotics_automation, 남의 로봇에 올리는 제어·인식 소프트웨어만 판매하면 ict_software + 로보틱스(vertical).
+      - 자율주행: 차량(승용·상용·셔틀·공항·물류 특수차)에 탑재되는 자율주행 소프트웨어와 차량 OS·인포테인먼트는 소프트웨어만 판매해도 autonomous_electronics 다(차량용SW가 이 세부섹터의 정의). 차량 보안 소프트웨어는 ict_software › security, 선박 자율운항·항해 시스템은 marine_shipbuilding. 로봇(AMR·서비스로봇)에 올리는 소프트웨어는 위 로봇 규칙대로 ict_software.
+      - 공장·연구실·현장·공항에서 쓰는 검사·계측 장비 완제품(배터리 검사 장비, X선 보안검색 장비 포함)은 industrial_machinery 이고, 고객 산업(배터리·보안 등)은 evidence 에 적는다. 반도체·디스플레이 공정·검사 장비만 semi_equipment.
+      - 다른 제조사 제품에 들어가는 센서 소자·모듈은 semiconductor_hardware › sensor_optics, 시설·인프라 관리 주체에 설치형 계측·경보·원격검침 시스템을 공급하면 construction_infra › smart_city_energy, 그 밖의 계측 장비 완제품은 industrial_machinery.
+      - 위성·발사체를 만들면 aerospace_defense, 위성 영상을 받아 가공·분석해 팔면 construction_infra › geospatial. 둘 다 vertical geospatial_space 를 붙인다.
 
   - id: chem_materials_energy
     name: 화학·소재·에너지
@@ -197,6 +235,9 @@ sectors:
       - id: renewable_energy
         name: 신재생에너지
         keywords: [태양광, 풍력, 수소, 연료전지, 발전]
+      - id: power_generation
+        name: 발전·원자력
+        keywords: [원자력, 원전, 발전소, 발전설비 정비, 방사선, 원전해체]
       - id: metals_ceramics
         name: 금속·세라믹 소재
         keywords: [합금, 분말, 세라믹, 복합소재, 표면처리]
@@ -206,6 +247,8 @@ sectors:
     subsector_note: 배터리 셀 제조와 양극재·전해질 소재 생산은 모두 battery_storage 이며 value_chain 축에서 구분한다.
     distinguish:
       - 판매 형태가 원료·화합물·분말이면 이 섹터, 조립된 기능 부품이면 semiconductor_hardware 또는 mobility_machinery.
+      - 단일 소재를 성형·소결·가공한 부품(세라믹 히터, 소결체, 스퍼터링 타깃)은 metals_ceramics + value_chain parts 다. 여러 부품을 조립한 기능 모듈만 semiconductor_hardware 또는 mobility_machinery.
+      - 원자력·화력 발전과 발전설비 정비·진단·해체 용역이 주력이면 power_generation, 태양광·풍력·수소·연료전지는 renewable_energy.
 
   - id: comms_media
     name: 통신·미디어·콘텐츠
@@ -231,6 +274,7 @@ sectors:
         keywords: [출판, 전자책, 학술DB, 논문DB, 데이터베이스, 뉴스DB, 정보서비스]
     distinguish:
       - 도서를 출판하거나 논문·기사·법령 같은 콘텐츠를 모아 온라인 DB로 제공하면 publishing_info, 영상·음악·웹툰 같은 오락 콘텐츠면 content_entertainment. 학습 교재·학습지는 consumer_commerce › education.
+      - adtech 는 광고주·매체에 광고 기술을 팔거나 캠페인을 대행하는 회사(대행사·미디어렙 포함)다. 자사 앱을 운영하며 광고로 수익화하면 ict_software › consumer_internet.
 
   - id: consumer_commerce
     name: 소비재·유통·서비스
@@ -246,16 +290,21 @@ sectors:
         name: 물류·공급망
         keywords: [물류, 풀필먼트, 운송, 창고, SCM]
       - id: food_agri
-        name: 식품·농축산
-        keywords: [식품, 가공, 농업, 축산, 대체식품, 스마트팜]
+        name: 식품·농축산·종자
+        keywords: [식품, 가공, 농업, 축산, 대체식품, 스마트팜, 종자, 육종, 분자마커]
       - id: consumer_goods
         name: 생활소비재
         keywords: [생활용품, 의류, 가전, 리테일]
       - id: education
         name: 교육
         keywords: [교육, 에듀테크, 학습, 이러닝]
+      - id: mobility_service
+        name: 모빌리티·여객운송 서비스
+        keywords: [여객운송, 셔틀, 수요응답형교통, DRT, 차량공유, 택시, 모빌리티 플랫폼]
     distinguish:
       - 재고를 직접 매입해 마진으로 판매하면 유통(value_chain=distribution), 제3자 거래를 중개해 수수료를 받으면 marketplace_platform.
+      - 작물 육종·종자·농업 바이오는 food_agri 다(bio_health 는 사람의 건강을 다룬다).
+      - 사람을 태워 나르는 운행 서비스나 그 호출·공유 플랫폼은 mobility_service, 화물 운송·풀필먼트는 logistics_supply.
 
   - id: construction_infra
     name: 건설·인프라·공간정보
@@ -266,13 +315,16 @@ sectors:
     subsectors:
       - id: construction_engineering
         name: 건설·엔지니어링
-        keywords: [건설, 시공, 설계, 감리, 플랜트]
+        keywords: [건설, 시공, 설계, 감리, 플랜트, 건물에너지 해석, 제로에너지건축, 그린리모델링]
       - id: geospatial
         name: 공간정보·GIS
-        keywords: [공간정보, GIS, 측량, 지도, 원격탐사, 드론측량]
+        keywords: [공간정보, GIS, 측량, 지도, 원격탐사, 드론측량, 정밀도로지도, 위성영상]
       - id: smart_city_energy
         name: 스마트시티·에너지관리
         keywords: [스마트시티, BEMS, 교통시스템, 시설관리]
+    distinguish:
+      - 건물 에너지 성능 해석·제로에너지·그린리모델링 설계 컨설팅은 construction_engineering, 건물·도시의 에너지와 시설을 운영·관리하는 시스템(BEMS·관제) 판매는 smart_city_energy.
+      - 측량·수치지도·정밀도로지도·GIS DB 구축 같은 지도·공간 데이터 생산은 geospatial 이다. 공간정보 시스템을 발주기관별로 구축하는 SI가 주력이면 ict_software › it_service_si.
 
   - id: research_institute
     name: 연구기관·시험인증·기타
@@ -289,7 +341,7 @@ sectors:
         keywords: [산학협력단, 대학, 부설연구소]
       - id: testing_certification
         name: 시험인증·기술컨설팅
-        keywords: [시험, 인증, 검사, 표준, 기술컨설팅]
+        keywords: [시험, 인증, 검사, 표준, 기술컨설팅, 설비진단, 예지정비, 신뢰성평가]
       - id: other
         name: 기타·분류불가
         keywords: []
@@ -340,6 +392,9 @@ verticals:
   - id: quantum
     name: 양자기술
     keywords: [양자컴퓨팅, 양자암호, 큐비트]
+  - id: geospatial_space
+    name: 공간정보·위성·원격탐사
+    keywords: [위성, 큐브위성, SAR, 원격탐사, 위성영상, GIS, 측량, 정밀지도]
   - id: xr_graphics
     name: XR·그래픽스
     keywords: [AR, VR, XR, 3D, 렌더링, 디지털트윈]
@@ -403,7 +458,19 @@ business_models:
     signal: 프로젝트 공수(man-month) 기준 청구
   - id: licensing_ip
     name: 기술이전·IP 라이선싱
-    signal: 특허·설계자산·물질 권리 이전과 마일스톤·로열티
+    signal: 특허·설계자산·물질 권리 이전과 마일스톤·로열티, 지수 사용료, 기기에 탑재되는 SW의 대수당 로열티
+  - id: affiliate_service
+    name: 계열사 수탁 개발·용역
+    signal: 모회사·계열사(그룹)를 위해 연구개발·서비스 운영·영업을 수행하고 원가가산 같은 그룹 내 용역비를 받음
+  - id: managed_service
+    name: 대행·위탁운영 서비스
+    signal: 고객을 대신해 광고 집행·마케팅, 배송·풀필먼트·통관 같은 물류, 차량 운행, 시설 운영 같은 업무를 맡아 대행 수수료나 운영비를 받음
+  - id: resale_distribution
+    name: 상품 매입·재판매(유통·총판)
+    signal: 직접 만들지 않은 상품·장비·소프트웨어를 매입해 마진을 붙여 판매(총판·리셀러·도소매)
+  - id: own_brand_goods
+    name: 자사 브랜드 소비재·식품 판매
+    signal: 자사가 재배·제조(위탁생산 포함)한 식품·농산물·종자·화장품·건강제품·생활용품을 자사 브랜드로 판매. 전자·기계 완제품은 hardware_product
   - id: public_research
     name: 공공·비영리 연구
     signal: 출연금·국가과제가 주 재원
@@ -415,6 +482,12 @@ business_model_rules:
   - 회사 소개 문구가 아니라 "누가 무엇에 대해 돈을 지불하는가"로 판단한다.
   - 제품 판매와 구축 용역을 함께 하면 매출 비중이 큰 쪽을 고른다. 비중을 알 수 없으면 b2b_solution 을 쓰고 confidence 를 낮춘다.
   - 고객이 콘텐츠(책·문제·강의·논문·기사·DB 원문) 자체에 돈을 내면 content_sales, 콘텐츠를 다루는 소프트웨어 기능에 돈을 내면 b2b_saas 또는 b2c_service. 게임·AI 챗·앱 이용료는 b2c_service.
+  - 데이터·DB 원문 구독은 content_sales, 지수 사용료처럼 정보로 만든 지수·모델의 사용권에 대가를 받으면 licensing_ip.
+  - 기기·장비에 탑재되는 SW(런타임·AI 엔진·펌웨어)의 대가를 출하 대수에 연동해 받으면 licensing_ip 이고 value_chain 은 parts(다른 회사 제품에 들어가는 구성요소)다. 개발자용 도구를 구독·라이선스로 팔면 b2b_saas.
+  - 모회사·계열사를 위한 개발·운영 용역 법인은 affiliate_service 로 두고, sector·verticals 는 그 법인이 개발·운영하는 제품 기준으로 정한다.
+  - 광고 대행·미디어렙처럼 매체비를 집행하고 수수료를 받거나, 배송·풀필먼트·통관 같은 물류 대행이나 차량 운행·시설 운영을 맡아 운영비를 받으면 managed_service.
+  - 기업 임직원 교육·코칭·AX 컨설팅처럼 사람의 시간에 대가를 받는 서비스는 si_consulting. 자체 SW 구독 매출이 더 크면 b2b_saas.
+  - 자체 제품·용역과 타사 제품 재판매를 겸하면 매출 비중이 큰 쪽을 고른다. 재판매 비중을 모르면 자체 사업 쪽 라벨을 쓰고 confidence 를 낮춘다.
 
 # ---------------------------------------------------------------------------
 # Axis 4 — Position in the value chain
@@ -586,13 +659,14 @@ job_industry:
 job_industry_rules:
   - 사람인 업종은 구직자가 사람인에서 업종별로 공고를 찾을 때 이 기업이 놓일 자리다. 기업이 실제로 판매하는 제품·서비스(매출원)로 정한다.
   - 사업자 등록 업종(한국표준산업분류 명칭, 예 "기타 공학 연구개발업", "응용 소프트웨어 개발 및 공급업")은 registered_industry 에 근거로만 기록하고 라벨로 옮기지 않는다. 연구개발 기업은 등록 업종이 "연구개발업"인 경우가 많아 실제 사업을 가리지 못한다.
-  - 팹리스·반도체 IP·반도체/디스플레이 장비·반도체 소재·광학 부품·이미지센서는 AI 칩이라도 제조·화학 › 반도체·광학·LCD.
+  - 팹리스·반도체 IP·디자인하우스·EDA·반도체/디스플레이 장비·반도체 소재·광학 부품·이미지센서는 AI 칩이라도 제조·화학 › 반도체·광학·LCD.
   - 기업에 판매하는 자체 SW 제품·AI 솔루션·SaaS·SI 구축은 IT·웹·통신 › 솔루션·SI·ERP·CRM. 보안 제품·관제는 정보보안·백신, 게임은 게임, 앱·인터넷 서비스·콘텐츠 플랫폼·온라인 DB처럼 이용자가 서비스나 콘텐츠에 직접 접속해 쓰는 사업은 이용자가 개인이든 기관(대학·도서관·기업)이든 포털·인터넷·컨텐츠, 이커머스 운영은 쇼핑몰·오픈마켓, 통신장비·무선통신·네트워크는 네트워크·통신·모바일, 서버·단말·IoT 기기 등 IT 하드웨어는 하드웨어·장비, 기술 컨설팅만 하면 IT컨설팅.
   - 기관이 구독하더라도 돈을 내는 대상이 콘텐츠(논문·기사·DB 원문)면 포털·인터넷·컨텐츠, 업무용 소프트웨어 기능이면 솔루션·SI·ERP·CRM.
   - 학습 교재·학습지를 만들어 팔면 교육업 › 교재·학습지, 학원을 운영하면 학원·어학원 또는 전문·기능학원. 그 밖의 도서·잡지를 종이로 출판하면 미디어·디자인 › 출판·인쇄·사진, 뉴스 매체는 신문·잡지·언론사. 에듀테크라도 매출이 소프트웨어·플랫폼 이용료면 위 IT·웹·통신 규칙을 따른다.
-  - 신약·바이오·진단·의료기기·CRO/CDMO·디지털헬스는 의료·제약·복지 › 제약·보건·바이오. 진료가 주업인 병원만 의료(병원종류별)·의료(진료과목별).
+  - 신약·바이오·진단·의료기기·생명과학 연구장비·CRO/CDMO·디지털헬스는 의료·제약·복지 › 제약·보건·바이오. 진료가 주업인 병원만 의료(병원종류별)·의료(진료과목별).
   - 금융업 인가를 받아 직접 금융업을 영위하면 은행·금융업, 금융기관에 SW·데이터를 판매하면 IT·웹·통신.
-  - 로봇·자동차·산업기계·설비는 제조·화학 › 기계·설비·자동차, 전기·전자 부품·제어기·전력전자·계측기는 전기·전자·제어, 항공·우주·조선·방산 체계는 조선·항공·우주, 이차전지·화학·에너지 소재는 석유·화학·에너지, 금속·세라믹·신소재는 금속·재료·철강·요업.
+  - 로봇·자동차·산업기계·설비는 제조·화학 › 기계·설비·자동차, 전기·전자 부품·제어기·전력전자·계측기는 전기·전자·제어, 항공·우주·조선·방산 체계는 조선·항공·우주, 이차전지·화학·에너지 소재와 발전·원자력은 석유·화학·에너지, 금속·세라믹·신소재는 금속·재료·철강·요업.
+  - 사람을 태워 나르는 운행 서비스와 화물 운송·물류는 판매·유통 › 운송·운수·물류.
   - 시험·인증·분석 서비스, 수탁 연구, 정부출연연구기관, 리서치·컨설팅은 기관·협회 › 연구소·컨설팅·조사. 특허사무소는 법률·법무·특허.
   - 대학·대학원은 교육업 › 초중고·대학. 연구실(랩) 단위 조사 결과는 대학 항목 아래에 따로 기록한다.
   - 대분류는 판단되지만 중분류 근거가 부족하면 sub 는 null 로 두고 confidence 를 low 로 둔다. 대분류조차 판단할 수 없으면 unknown.

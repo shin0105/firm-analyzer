@@ -95,7 +95,11 @@ is under [Version history](#version-history).
    The registered 업종 is a KSIC name and is often just "연구개발업" for R&D firms,
    so it is recorded as `registered_industry` evidence and never copied in as the label.
    A firm that sells content (books, workbooks, a paper database) uses the
-   `content_sales` business model, added in taxonomy version 3.
+   `content_sales` business model, added in taxonomy version 3. Version 4 added
+   models for work billed to an affiliate (`affiliate_service`), agency and
+   operated services (`managed_service`), resale (`resale_distribution`) and
+   own-brand consumer goods (`own_brand_goods`), six subsectors and a set of
+   written tie-breaks; the list is in the history at the top of `taxonomy.yml`.
 8. **Write and validate.** Write the files below. `segmentation.json` must be
    unchanged by `validate_segmentation`, which means every id comes from the taxonomy,
    and its `taxonomy_version` must be the current `version` of `taxonomy.yml`.
@@ -143,8 +147,8 @@ The header lines are the ones `results.parse_summary_header` reads:
 **Address:** <roster 소재지>
 **Category:** <legacy category name>
 **Researched:** 2026-11-14 23:50 KST
-**Method:** deep-research-v2 (Claude Code, in-session), taxonomy v3
-**Relabelled:** 2026-11-15 19:40 KST (taxonomy v3)     (only after a review changed a label)
+**Method:** deep-research-v2 (Claude Code, in-session), taxonomy v4
+**Relabelled:** 2026-11-16 23:30 KST (taxonomy v4)     (only after a review changed a label)
 **Official Webpage:** [url](url)
 
 > ⚠️ **AI 생성 콘텐츠** — …            (notice.AI_NOTICE_MARKDOWN)
@@ -174,7 +178,7 @@ keeps:
 - `method_version`: the version in `research_log.json` (`deep-research-v2` for new
   profiles). The render script refuses a mismatch.
 - `taxonomy_version`: the `taxonomy.yml` version the labels follow, as a string
-  (`"3"`). The render script refuses anything but the current version, and a
+  (`"4"`). The render script refuses anything but the current version, and a
   version newer than the one the research started under unless a review records it
   (see "When the taxonomy changes" below).
 
@@ -186,7 +190,7 @@ keeps:
   "researched_at": "2026-11-14T23:50:12+09:00",
   "completed_at": "2026-11-15T00:05:40+09:00",
   "method_version": "deep-research-v2",
-  "taxonomy_version": "3",
+  "taxonomy_version": "4",
   "model": "claude-opus-5-5",
   "operator": "claude-code-session",
   "roster": {"year": 2026, "업종구분": "중소기업", "소재지": "…"},
@@ -202,7 +206,7 @@ keeps:
   "disambiguation": "how name and address were matched",
   "gaps": ["what could not be verified"],
   "reviews": [
-    {"reviewed_at": "…", "operator": "claude-code-session", "taxonomy_version": "3",
+    {"reviewed_at": "…", "operator": "claude-code-session", "taxonomy_version": "4",
      "changed": ["business_model"], "note": "what was checked and why"}
   ]
 }
@@ -225,7 +229,7 @@ python3 scripts/deep_research_log.py saramin DIR --url URL --field 설립일=…
 python3 scripts/deep_research_log.py step    DIR --action search --target "query" --found "…"
 python3 scripts/deep_research_log.py step    DIR --action read --target SCRIPT_URL --cite PAGE_URL --found "…"
 python3 scripts/deep_research_log.py finish  DIR --identity medium --disambiguation "…" --gap "…"
-python3 scripts/deep_research_log.py review  DIR --taxonomy-version 3 [--changed business_model]... --note "…"
+python3 scripts/deep_research_log.py review  DIR --taxonomy-version 4 [--changed business_model]... --note "…"
 python3 scripts/deep_research_log.py run-log firm_results_deep   # rebuild RUN_LOG.md
 uv run python scripts/deep_research_render.py DIR --webpage URL [--webpage-confidence low]
 ```
@@ -322,6 +326,15 @@ not the protocol, so the method stays v2. It also changed how labels are recorde
 `taxonomy_version` in `segmentation.json` and in new logs, the `review` command,
 and the `Relabelled` header line. All 61 profiles made before it were reviewed
 against version 3 (see "When the taxonomy changes").
+
+Taxonomy version 4 (2026-11-16, after batch 20) closed the 32 gaps recorded in
+batches 7–19, again without changing the protocol. It added six subsectors
+(consumer internet, chip design services and EDA, life-science research tools,
+shipbuilding and marine, power generation and nuclear, mobility services), four
+business models, a geospatial and space vertical, and written tie-breaks for
+cases the agents had decided one by one: vehicle autonomy, CCTV video software,
+quantum, embedded and index licences, test and meter equipment, and SW/AI
+verification services. All 201 records were reviewed against it.
 
 ### `deep-research-v1` (2026-11-14)
 
