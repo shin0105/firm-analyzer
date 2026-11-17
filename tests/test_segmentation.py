@@ -313,6 +313,31 @@ def test_v4_gap_labels_validate_unchanged(taxonomy, raw):
     assert result["verticals"] == ["geospatial_space"]
 
 
+@pytest.mark.parametrize("raw", [
+    # Taxonomy v5: labels for gaps the deep-research batches recorded under v4.
+    {"sector": "semiconductor_hardware", "subsector": "quantum_hardware", "business_model": "hardware_product"},
+    {"sector": "comms_media", "subsector": "content_entertainment", "business_model": "commissioned_production"},
+    {"sector": "bio_health", "subsector": "drug_discovery", "business_model": "pre_revenue"},
+    {"sector": "comms_media", "subsector": "publishing_info", "business_model": "oem_odm"},
+    {"sector": "research_institute", "subsector": "testing_certification", "business_model": "si_consulting",
+     "job_industry": {"group": "institution_association", "sub": "org_research_consulting"}},
+    {"sector": "construction_infra", "subsector": "geospatial", "business_model": "si_consulting",
+     "job_industry": {"group": "construction", "sub": "const_civil"}},
+])
+def test_v5_gap_labels_validate_unchanged(taxonomy, raw):
+    result = seg.validate_segmentation({**raw, "verticals": ["quantum"]}, taxonomy)
+    for key, value in raw.items():
+        assert result[key] == value
+    assert result["verticals"] == ["quantum"]
+
+
+def test_v5_new_ids_reach_the_prompt(taxonomy):
+    digest = seg.taxonomy_digest(taxonomy)
+    for new_id in ("quantum_hardware", "commissioned_production", "pre_revenue"):
+        assert new_id in digest
+    assert "출판·인쇄·정보DB" in digest
+
+
 def test_taxonomy_without_job_industry_still_works(taxonomy):
     stripped = {k: v for k, v in taxonomy.items() if k != "job_industry"}
     assert not seg.has_job_industry(stripped)
