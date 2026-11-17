@@ -331,6 +331,27 @@ def test_v5_gap_labels_validate_unchanged(taxonomy, raw):
     assert result["verticals"] == ["quantum"]
 
 
+@pytest.mark.parametrize("raw", [
+    # Taxonomy v6: labels for gaps the non-AI batches recorded under v5.
+    {"sector": "semiconductor_hardware", "subsector": "it_devices", "business_model": "hardware_product"},
+    {"sector": "bio_health", "subsector": "pharma_manufacturing", "business_model": "own_brand_goods"},
+    {"sector": "construction_infra", "subsector": "construction_engineering", "business_model": "rental_leasing"},
+    {"sector": "bio_health", "subsector": "diagnostics_device", "business_model": "rnd_service"},
+])
+def test_v6_gap_labels_validate_unchanged(taxonomy, raw):
+    result = seg.validate_segmentation({**raw, "verticals": ["mems_microfluidics"]}, taxonomy)
+    for key, value in raw.items():
+        assert result[key] == value
+    assert result["verticals"] == ["mems_microfluidics"]
+
+
+def test_v6_new_ids_reach_the_prompt(taxonomy):
+    digest = seg.taxonomy_digest(taxonomy)
+    for new_id in ("it_devices", "pharma_manufacturing", "rental_leasing", "mems_microfluidics"):
+        assert new_id in digest
+    assert "반도체·전자부품·IT기기" in digest
+
+
 def test_v5_new_ids_reach_the_prompt(taxonomy):
     digest = seg.taxonomy_digest(taxonomy)
     for new_id in ("quantum_hardware", "commissioned_production", "pre_revenue"):

@@ -101,8 +101,10 @@ is under [Version history](#version-history).
    own-brand consumer goods (`own_brand_goods`), six subsectors and a set of
    written tie-breaks. Version 5 added commissioned content production
    (`commissioned_production`), pre-revenue developers (`pre_revenue`) and a
-   quantum hardware subsector, and more tie-breaks. The full list is in the
-   history at the top of `taxonomy.yml`.
+   quantum hardware subsector, and more tie-breaks. Version 6 added IT devices
+   and pharmaceutical manufacturing subsectors, rental and leasing
+   (`rental_leasing`), and tie-breaks met in the non-AI firms. The full list
+   is in the history at the top of `taxonomy.yml`.
 8. **Write and validate.** Write the files below. `segmentation.json` must be
    unchanged by `validate_segmentation`, which means every id comes from the taxonomy,
    and its `taxonomy_version` must be the current `version` of `taxonomy.yml`.
@@ -150,7 +152,7 @@ The header lines are the ones `results.parse_summary_header` reads:
 **Address:** <roster 소재지>
 **Category:** <legacy category name>
 **Researched:** 2026-11-14 23:50 KST
-**Method:** deep-research-v2 (Claude Code, in-session), taxonomy v5
+**Method:** deep-research-v2 (Claude Code, in-session), taxonomy v6
 **Relabelled:** 2026-11-17 21:29 KST (taxonomy v5)     (only after a review changed a label)
 **Official Webpage:** [url](url)
 
@@ -181,7 +183,7 @@ keeps:
 - `method_version`: the version in `research_log.json` (`deep-research-v2` for new
   profiles). The render script refuses a mismatch.
 - `taxonomy_version`: the `taxonomy.yml` version the labels follow, as a string
-  (`"5"`). The render script refuses anything but the current version, and a
+  (`"6"`). The render script refuses anything but the current version, and a
   version newer than the one the research started under unless a review records it
   (see "When the taxonomy changes" below).
 
@@ -193,7 +195,7 @@ keeps:
   "researched_at": "2026-11-14T23:50:12+09:00",
   "completed_at": "2026-11-15T00:05:40+09:00",
   "method_version": "deep-research-v2",
-  "taxonomy_version": "5",
+  "taxonomy_version": "6",
   "model": "claude-opus-5-5",
   "operator": "claude-code-session",
   "roster": {"year": 2026, "업종구분": "중소기업", "소재지": "…"},
@@ -209,7 +211,7 @@ keeps:
   "disambiguation": "how name and address were matched",
   "gaps": ["what could not be verified"],
   "reviews": [
-    {"reviewed_at": "…", "operator": "claude-code-session", "taxonomy_version": "5",
+    {"reviewed_at": "…", "operator": "claude-code-session", "taxonomy_version": "6",
      "changed": ["business_model"], "note": "what was checked and why"}
   ]
 }
@@ -232,7 +234,7 @@ python3 scripts/deep_research_log.py saramin DIR --url URL --field 설립일=…
 python3 scripts/deep_research_log.py step    DIR --action search --target "query" --found "…"
 python3 scripts/deep_research_log.py step    DIR --action read --target SCRIPT_URL --cite PAGE_URL --found "…"
 python3 scripts/deep_research_log.py finish  DIR --identity medium --disambiguation "…" --gap "…"
-python3 scripts/deep_research_log.py review  DIR --taxonomy-version 5 [--changed business_model]... --note "…"
+python3 scripts/deep_research_log.py review  DIR --taxonomy-version 6 [--changed business_model]... --note "…"
 python3 scripts/deep_research_log.py run-log firm_results_deep   # rebuild RUN_LOG.md
 uv run python scripts/deep_research_render.py DIR --webpage URL [--webpage-confidence low]
 ```
@@ -349,6 +351,24 @@ systems that bundle sensors and AI, vehicle sensors, panel-mounted power
 meters, robots versus other production equipment, and regulatory consulting.
 Some `job_industry` rules now cite 사람인's third level (소분류), such as
 토지·측량 under 건설·건축·토목·시공. All 264 records were reviewed against it.
+
+Taxonomy version 6 (2026-11-18, after non-AI batches 27–30) closed the 17 gaps
+those batches recorded, again without changing the protocol. The non-AI firms
+span more industries than the AI·SW firms, so they found gaps faster. Version 6
+added:
+
+- two subsectors: IT devices, with the sector renamed 반도체·전자부품·IT기기,
+  and pharmaceutical manufacturing;
+- a rental and leasing business model, own-brand drugs under
+  `own_brand_goods`, and a MEMS and microfluidics vertical;
+- tie-breaks for licence-plus-maintenance software, devices sold with their
+  own consumables, central-lab diagnostic tests, clinical versus research
+  devices, modular buildings, co-run consumer platforms, e-book and webtoon
+  stores, and learning apps;
+- 사람인 rules for health food, defence parts, engineering consultancies and
+  firms that sell both data and news.
+
+All 304 records were reviewed against it.
 
 ### `deep-research-v1` (2026-11-14)
 
