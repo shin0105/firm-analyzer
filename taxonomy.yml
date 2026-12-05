@@ -29,6 +29,16 @@
 # rules that produced it.
 #
 # Version history
+#   7 (2026-12-05)  The 17 gaps recorded in non-AI batches 31–33: vertical
+#                   therapeutic_modality; diagnostics_device renamed
+#                   진단·치료 의료기기; animal drugs under pharma_manufacturing;
+#                   HVAC equipment under industrial_machinery; written rules
+#                   for EMR vendors, education assessment systems, government-
+#                   funded training, AI ad products, medical food, same-brand
+#                   sister firms, multi-business firms with no split and
+#                   mid-year changes; 사람인 rules for PV makers, building-
+#                   services consultancies, design-led architecture firms,
+#                   defence gear sold to civil buyers too, and job training.
 #   6 (2026-11-18)  The 17 gaps recorded in non-AI batches 27–30:
 #                   subsectors it_devices (sector renamed 반도체·전자부품·IT기기)
 #                   and pharma_manufacturing; business model rental_leasing;
@@ -72,7 +82,7 @@
 #                   job_industry.
 #   2 (2026-11-14)  job_industry axis (사람인 업종) and its rules.
 
-version: 6
+version: 7
 
 # ---------------------------------------------------------------------------
 # Axis 1 — Sector and subsector (single label, hierarchical)
@@ -177,8 +187,8 @@ sectors:
         name: 신약개발
         keywords: [신약, 파이프라인, 임상시험, 항체, 저분자, 유전자치료]
       - id: diagnostics_device
-        name: 진단·의료기기
-        keywords: [진단키트, 체외진단, 의료영상, 의료기기, 초음파, 내시경]
+        name: 진단·치료 의료기기
+        keywords: [진단키트, 체외진단, 의료영상, 의료기기, 초음파, 내시경, 치료기기, 치과재료, 약물주입기, 의료용 소모품]
       - id: digital_health
         name: 디지털헬스
         keywords: [디지털치료제, 의료AI, 원격의료, 건강관리앱, EMR]
@@ -193,7 +203,7 @@ sectors:
         keywords: [화장품, 기능성식품, 건강기능식품, 원료, 발효]
       - id: pharma_manufacturing
         name: 제약·완제의약품
-        keywords: [완제의약품, 제네릭, 개량신약, 전문의약품, 일반의약품, 의약품 제조]
+        keywords: [완제의약품, 제네릭, 개량신약, 전문의약품, 일반의약품, 의약품 제조, 동물용 의약품, 동물백신]
     distinguish:
       - 자체 파이프라인과 적응증을 보유하면 drug_discovery, 타사 물질을 위탁 개발·생산·분석하면 cro_cdmo.
       - 의료영상을 판독·정량분석하거나 화질을 개선·재구성하는 AI 소프트웨어는 digital_health(sector) + 컴퓨터비전·AI(vertical) 로 함께 태그한다. 영상·진단 장비 하드웨어를 만들면 diagnostics_device.
@@ -201,6 +211,10 @@ sectors:
       - 같은 기술로 진단·치료용 의료기기와 연구용(전임상) 장비를 함께 팔면 매출 비중이 큰 쪽, 비중을 모르면 인허가 받은 의료기기가 있을 때 diagnostics_device 로 두고 confidence 를 medium 이하로 둔다.
       - 자사가 품목허가를 가진 완제의약품(제네릭·개량신약·전문·일반의약품)을 제조(위탁 포함)·판매해 매출을 내는 제약사는 pharma_manufacturing + own_brand_goods 다. 신약 파이프라인 개발이 중심이고 제품 매출이 미미하면 drug_discovery, 타사 의약품을 위탁 생산하면 cro_cdmo + oem_odm.
       - 자사가 개발·허가받은 진단검사를 자사 검사실에서 수행해 검사료를 받으면 diagnostics_device(진단 기술의 주인)이고 business_model 은 rnd_service(검사 수탁)다. 다른 회사·연구자의 시료를 수탁 분석하면 cro_cdmo.
+      - 치과 재료·약물 주입 펌프·치료기처럼 진단이 아닌 치료 목적의 의료기기도 diagnostics_device(진단·치료 의료기기)다.
+      - 병원·의원·약국용 EMR·OCS·HIS·청구 SW처럼 의료기관 업무 소프트웨어가 매출의 중심이면 digital_health 다. 일반 기업용 SW 회사가 의료기관 고객을 일부 두면 ict_software.
+      - 동물용 의약품·백신을 자사 허가로 제조·판매하면 사람용과 같이 pharma_manufacturing 이다.
+      - 영유아 조제식·특수의료용도식품·두유처럼 건강기능식품 인정이 아닌 식품은 consumer_commerce › food_agri, 건강기능식품 인정 제품이 주력일 때만 cosmetic_food.
 
   - id: finance
     name: 금융·핀테크
@@ -251,7 +265,7 @@ sectors:
         keywords: [로봇, 협동로봇, 물류자동화, 스마트팩토리, FA]
       - id: industrial_machinery
         name: 산업기계·정밀기계·검사장비
-        keywords: [공작기계, 정밀가공, 펌프, 유압, 계측기, 검사장비, 측정장비, 보안검색장비, 공정장비, 조립·검사 자동화 설비, 상태진단 시스템, 전력계측기]
+        keywords: [공작기계, 정밀가공, 펌프, 유압, 계측기, 검사장비, 측정장비, 보안검색장비, 공정장비, 조립·검사 자동화 설비, 상태진단 시스템, 전력계측기, 공조·제습·환기 장비, 산업용 냉동기]
     distinguish:
       - 로봇 하드웨어를 제조하면 robotics_automation, 남의 로봇에 올리는 제어·인식 소프트웨어만 판매하면 ict_software + 로보틱스(vertical).
       - 타사 로봇에 자체 소프트웨어·비전·툴을 붙여 공정 자동화 시스템을 고객별 프로젝트로 설계·설치하는 로봇 SI 는 robotics_automation + b2b_solution, value_chain system_integration 이다. 같은 소프트웨어를 라이선스·구독으로만 팔면 위 규칙대로 ict_software.
@@ -260,6 +274,7 @@ sectors:
       - 공장·연구실·현장·공항에서 쓰는 검사·계측 장비 완제품(배터리 검사 장비, X선 보안검색 장비 포함)은 industrial_machinery 이고, 고객 산업(배터리·보안 등)은 evidence 에 적는다. 반도체·디스플레이 공정·검사 장비만 semi_equipment.
       - 센서·수집장치와 AI 진단 소프트웨어를 묶은 설비·배터리 상태진단 시스템: 자사가 설계·제조한 계측 하드웨어(센서 모듈·데이터 수집장치·검사기)를 포함해 시스템 단위로 납품하면, 견적에서 알고리즘 몫이 크더라도 계측 장비로 보아 industrial_machinery 다. 고객 설비나 타사 센서의 데이터에 붙는 진단 소프트웨어·플랫폼만 팔면(수집용 게이트웨이를 함께 공급해도) ict_software 이다. 어느 쪽이든 vertical ai_ml·precision_control 을 붙일 수 있다.
       - 배전반·분전반에 설치하는 전력량계·전력품질 미터·보호계전기처럼 자사 브랜드로 파는 전력 계측·보호 기기는 배전반 제작사에 납품해도 계측 장비 완제품이라 industrial_machinery + hardware_product(value_chain module_equipment)다.
+      - 공조·제습·환기·냉동 장비를 만들어 파는 제조사는 industrial_machinery 다. 건물 설비 시공·유지보수가 주력이면 construction_infra › construction_engineering.
       - 다른 제조사 제품에 들어가는 센서 소자·모듈은 semiconductor_hardware › sensor_optics, 시설·인프라 관리 주체에 설치형 계측·경보·원격검침 시스템을 공급하면 construction_infra › smart_city_energy, 그 밖의 계측 장비 완제품은 industrial_machinery.
       - 차량·타이어에 붙는 센서 모듈은 완성차·타이어 제조사에 부품으로 납품하면 semiconductor_hardware › sensor_optics + component_supplier, 운수사(플릿)에 센서·수신기·뷰어를 묶은 애프터마켓 제품으로 팔면 autonomous_electronics + hardware_product 다. 두 판로의 비중을 모르면 OEM 납품 쪽으로 두고 business_model confidence 를 low 로 둔다.
       - 위성·발사체를 만들면 aerospace_defense, 위성 영상을 받아 가공·분석해 팔면 construction_infra › geospatial. 둘 다 vertical geospatial_space 를 붙인다.
@@ -321,6 +336,7 @@ sectors:
     distinguish:
       - 도서를 출판하거나 논문·기사·법령 같은 콘텐츠를 모아 온라인 DB로 제공하면 publishing_info, 영상·음악·웹툰 같은 오락 콘텐츠면 content_entertainment. 학습 교재·학습지는 consumer_commerce › education.
       - adtech 는 광고주·매체에 광고 기술을 팔거나 캠페인을 대행하는 회사(대행사·미디어렙 포함)다. 자사 앱을 운영하며 광고로 수익화하면 ict_software › consumer_internet.
+      - 광고주·매체에 파는 광고 집행·브랜드 세이프티·문맥 타기팅 제품은 자체 AI 모델이 핵심이어도 adtech + vertical ai_ml 이다. 업종을 가리지 않고 AI 모델·API 자체를 팔면 ict_software › data_ai_solution.
       - 고객 디자인으로 명함·홍보물·포장재·굿즈를 주문받아 인쇄·제작해 납품하는 상업 인쇄·주문형 인쇄는 온라인으로 주문받아도 publishing_info + oem_odm 이다. 인쇄를 외부 인쇄소에 넘기고 중개 수수료만 받으면 marketplace_platform, 디자인 편집 소프트웨어 구독 매출이 더 크면 ict_software.
       - 위성 지상국 안테나·추적 장비·위성통신 단말과 통신사 기지국·중계기용 전원장치·분전함·서지보호기 같은 통신 설비 장비는 network_equipment 다. 위성·발사체 본체를 만들면 mobility_machinery › aerospace_defense.
       - 전자책·웹소설·웹툰·만화를 함께 파는 디지털 콘텐츠 스토어는 content_entertainment 다(웹소설·웹툰은 오락 콘텐츠). 전자책·학술 DB가 주력으로 확인될 때만 publishing_info.
@@ -352,10 +368,12 @@ sectors:
         keywords: [여객운송, 셔틀, 수요응답형교통, DRT, 차량공유, 택시, 모빌리티 플랫폼]
     distinguish:
       - 재고를 직접 매입해 마진으로 판매하면 유통(value_chain=distribution), 제3자 거래를 중개해 수수료를 받으면 marketplace_platform.
-      - 작물 육종·종자·농업 바이오는 food_agri 다(bio_health 는 사람의 건강을 다룬다).
+      - 작물 육종·종자·농업 바이오는 food_agri 다(bio_health 는 사람의 건강을 다룬다. 동물용 의약품·백신만 예외로 bio_health › pharma_manufacturing).
       - 사람을 태워 나르는 운행 서비스나 그 호출·공유 플랫폼은 mobility_service, 화물 운송·풀필먼트는 logistics_supply.
       - 학습 앱·문제 풀이 서비스처럼 학습이 목적인 소비자 서비스는 consumer_internet 이 아니라 education 이다. 개인 이용권·구독료는 b2c_service, 교재·문제집을 부수·권당으로 팔면 content_sales, 학교·학원에 LMS로 팔면 b2b_saas.
       - CPR 실습기·안전체험 장비·실습 키트처럼 교육·훈련에 쓰는 장비를 학교·기관·기업에 팔면 education + hardware_product 다. 진단·치료용 의료기기 허가 제품이면 bio_health › diagnostics_device, 군·항공 훈련 시뮬레이터 체계면 mobility_machinery › aerospace_defense, 훈련용 XR·시뮬레이션 소프트웨어만 팔면 ict_software.
+      - 교육청·시험기관·학교에 평가·CBT·학사 시스템을 소프트웨어로 공급·구축하면 education 이 아니라 ict_software 다(같은 제품의 반복 공급이면 app_platform_sw, 기관별 구축이면 it_service_si).
+      - 정부가 훈련생 단위로 비용을 대는 직업훈련·부트캠프(국민내일배움카드, K-디지털 트레이닝)는 수강생이 받는 교육 서비스로 보아 education + b2c_service 다. 기관이 과제·용역으로 발주하면 si_consulting.
 
   - id: construction_infra
     name: 건설·인프라·공간정보
@@ -468,7 +486,10 @@ verticals:
     keywords: [계측, 센싱, 정밀제어, 캘리브레이션]
   - id: mems_microfluidics
     name: MEMS·미세유체
-    keywords: [MEMS, 미세유체, 랩온어칩, 마이크로펌프, 전기삼투, 마이크로니들]
+    keywords: [MEMS, 미세유체, 랩온어칩, 마이크로펌프, 전기삼투]
+  - id: therapeutic_modality
+    name: 치료 모달리티·약물전달
+    keywords: [항체 엔지니어링, 이중항체, ADC, 유전자치료, AAV, 세포치료, iPSC, RNA 치료제, 엑소좀, 약물전달, 경피전달, 마이크로니들, 마이크로바이옴 치료제]
   - id: none
     name: 해당 없음
     keywords: []
@@ -477,6 +498,7 @@ vertical_rules:
   - 최대 3개까지만 부여한다. 근거 문장을 댈 수 없는 태그는 붙이지 않는다.
   - 기술을 "사용"하는 것과 "개발·판매"하는 것을 구분한다. 태그는 후자에만 부여한다.
   - 섹터와 중복되어도 무방하다(예: 팹리스 기업 = sector semiconductor_hardware + vertical chip_design).
+  - therapeutic_modality 는 항체·유전자·세포·RNA·엑소좀·마이크로바이옴 같은 치료 모달리티나 약물전달 플랫폼(전달 장비·패치 포함) 자체를 개발·판매할 때 붙인다. 저분자 신약만 개발하면 붙이지 않는다.
 
 # ---------------------------------------------------------------------------
 # Axis 3 — Business model (how revenue is earned)
@@ -754,6 +776,11 @@ job_industry_rules:
   - 무기체계뿐 아니라 그 부품(장갑·방호 키트·탄약·사격통제 부품)을 만드는 방산 업체도 제조·화학 › 조선·항공·우주.
   - 토목·건축 설계·감리·건설사업관리(CM) 엔지니어링 용역사는 건설업 › 건설·건축·토목·시공(사람인 소분류 '감리회사'·'토목회사'), 건축 설계만 하는 건축사사무소는 건설업 › 실내·인테리어·조경(소분류 '건축설계·CAD').
   - 금융정보 단말기·DB 구독과 뉴스 매체(기자·방송)를 함께 하면 매출이 큰 쪽, 비중을 모르면 포털·인터넷·컨텐츠로 두고 confidence 를 medium 이하로 둔다.
+  - 태양광 모듈·풍력·수소·연료전지 같은 신재생에너지 설비 제조사는 제조·화학 › 석유·화학·에너지(사람인 소분류 '에너지').
+  - 소방·기계·전기 같은 건물 설비의 설계·감리 엔지니어링사는 건설업 › 환경·설비(사람인 소분류 '소방·방재'·'전기설비').
+  - 건축 설계가 주력이어도 감리·CM 면허와 실적이 있으면 건설업 › 건설·건축·토목·시공, 감리·CM 없이 건축 설계만 하면 실내·인테리어·조경.
+  - 군·방사청 납품이 확인된 방산 장비(안티드론·전파교란 포함)는 민간 판매가 함께 있어도 제조·화학 › 조선·항공·우주.
+  - 코딩·직무 교육처럼 강의·멘토링·부트캠프 같은 교육 서비스가 매출의 중심이면 교육업 › 전문·기능학원, 학습 앱·콘텐츠 이용료가 중심이면 IT·웹·통신 › 포털·인터넷·컨텐츠.
   - 대분류는 판단되지만 중분류 근거가 부족하면 sub 는 null 로 두고 confidence 를 low 로 둔다. 대분류조차 판단할 수 없으면 unknown.
 
 # ---------------------------------------------------------------------------
@@ -763,6 +790,9 @@ rules:
   - 주된 산업활동 기준(한국표준산업분류 원칙): 기업이 여러 활동을 겸업하면 부가가치가 가장 큰 활동으로 분류한다. 부가가치를 알 수 없으면 매출액, 그다음 종업원 수 순으로 판단한다.
   - 자기 소개보다 매출원을 우선한다. "AI 기반", "플랫폼", "종합 솔루션" 같은 홍보 문구는 근거로 쓰지 않는다.
   - 계열사·지주 구조에서는 이 업체명에 해당하는 사업 실체만 분류한다. 모회사의 사업을 끌어오지 않는다.
+  - 같은 브랜드를 쓰는 별도 법인(관계사)도 명단에 오른 법인만 분류하고, 다른 법인의 매출·제품은 끌어오지 않는다.
+  - 여러 사업을 겸하는데 매출 비중이 공개되지 않으면 생산능력·제품 수·등록 업종·인력 배치처럼 가장 큰 사업을 가리키는 근거를 evidence 에 적고 confidence 를 medium 이하로 둔다.
+  - 분류는 가장 최근 확정된 연간 매출을 기준으로 한다. 진행 중인 해의 대형 수주·재판매 계약으로 비중이 바뀔 것 같으면 evidence 에 적는다.
   - 근거가 없으면 추측하지 말고 unknown 또는 other 를 선택하고 confidence 를 low 로 둔다.
   - 모든 축의 라벨은 반드시 이 분류체계에 정의된 id 중에서 고른다. 새 id 를 만들지 않는다.
   - evidence 에는 검색 결과에서 실제로 확인한 근거를 한국어 한 문장으로 쓰고, 가능하면 출처 URL 을 함께 넣는다.

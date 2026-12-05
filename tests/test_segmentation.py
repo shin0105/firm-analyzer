@@ -345,6 +345,31 @@ def test_v6_gap_labels_validate_unchanged(taxonomy, raw):
     assert result["verticals"] == ["mems_microfluidics"]
 
 
+@pytest.mark.parametrize("raw", [
+    # Taxonomy v7: labels for gaps the non-AI batches recorded under v6.
+    {"sector": "bio_health", "subsector": "drug_discovery", "business_model": "pre_revenue"},
+    {"sector": "bio_health", "subsector": "diagnostics_device", "business_model": "hardware_product"},
+    {"sector": "chem_materials_energy", "subsector": "power_generation", "business_model": "hardware_product",
+     "job_industry": {"group": "manufacturing_chem", "sub": "mfg_petro_chem_energy"}},
+    {"sector": "construction_infra", "subsector": "construction_engineering", "business_model": "si_consulting",
+     "job_industry": {"group": "construction", "sub": "const_env_facility"}},
+    {"sector": "consumer_commerce", "subsector": "education", "business_model": "b2c_service",
+     "job_industry": {"group": "education", "sub": "edu_vocational"}},
+])
+def test_v7_gap_labels_validate_unchanged(taxonomy, raw):
+    result = seg.validate_segmentation({**raw, "verticals": ["therapeutic_modality"]}, taxonomy)
+    for key, value in raw.items():
+        assert result[key] == value
+    assert result["verticals"] == ["therapeutic_modality"]
+
+
+def test_v7_new_ids_reach_the_prompt(taxonomy):
+    digest = seg.taxonomy_digest(taxonomy)
+    assert "therapeutic_modality" in digest
+    assert "진단·치료 의료기기" in digest
+    assert "동물용 의약품" in digest
+
+
 def test_v6_new_ids_reach_the_prompt(taxonomy):
     digest = seg.taxonomy_digest(taxonomy)
     for new_id in ("it_devices", "pharma_manufacturing", "rental_leasing", "mems_microfluidics"):
