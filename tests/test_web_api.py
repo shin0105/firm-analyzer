@@ -7,6 +7,7 @@ reaching the filesystem unchecked. The 명단 endpoints are in test_roster.py.
 """
 
 import json
+import re
 import os
 import sys
 
@@ -403,6 +404,96 @@ def test_static_site_snapshot_mirrors_the_api(monkeypatch, catalog, tmp_path):
     map_html = (out / "map" / "index.html").read_text(encoding="utf-8")
     assert "kakao-test-key" in map_html and "/static/js/firms_viewer.js" in map_html
     assert (out / "static" / "js" / "firms_viewer.js").is_file()
+
+
+DEEP_SUMMARY = """# 엡실론
+
+**Address:** 서울특별시 강남구
+**Category:** AI/Software
+**Researched:** 2026-11-17 00:24 KST
+**Method:** deep-research-v2 (Claude Code, in-session), taxonomy v7
+**Official Webpage:** [https://epsilon.example/ko](https://epsilon.example/ko)
+
+## 한줄 요약
+
+- 영상 AI를 만드는 회사다. 예전 요약의 로봇 사업은 확인되지 않았다.
+
+## 사업 분야
+
+- 분류 판단: 규칙에 따라 data_ai_solution 으로 두었다.
+  - 이 하위 항목도 분류 설명이다.
+- 매출: 2025년 58억원(사람인 카드 기준). 주요 고객은 확인하지 못했다.
+- 주소: 사람인 카드와 홈페이지가 같다(아래 '확인하지 못한 것' 참고).
+
+## 채용·전문연구요원
+
+- 자체 채용 페이지(https://epsilon.example/careers, 2026-11 기준): 공고 3건.
+- 채용 사이트: https://jobs.epsilon.example/ (스크립트로만 렌더링되어 읽지 못함).
+
+## 확인하지 못한 것
+
+- 임직원 수.
+
+## 출처 (Sources)
+
+- [epsilon.example/ko](https://epsilon.example/ko)
+- [www.hankyung.com/article/1](https://www.hankyung.com/article/1)
+- [www.hankyung.com/article/2](https://www.hankyung.com/article/2)
+- [blog.unknown.example/a_(b)](https://blog.unknown.example/a_(b))
+"""
+
+
+def test_public_edition_is_short_and_shows_no_bookkeeping():
+    from firm_analyzer.web.public_edition import public_summary
+
+    text = public_summary(DEEP_SUMMARY)
+    shown = re.sub(r"\]\([^)\s]+\)", "]", text.split("## 한줄 요약", 1)[1])
+    for hidden in ("http", "session", "taxonomy", "규칙", "분류", "예전 요약", "스크립트", "카드", "확인하지 못한 것", "임직원"):
+        assert hidden not in shown
+    assert "Method" not in text and "Researched" not in text
+    assert "- 영상 AI를 만드는 회사다." in text
+    # Facts and the caveats on them stay.
+    assert "2025년 58억원(사람인 기준). 주요 고객은 확인하지 못했다." in text
+    assert "- 주소: 사람인과 홈페이지가 같다." in text
+    # Addresses are links on words, and every source is still reachable.
+    assert "[자체 채용 페이지](https://epsilon.example/careers)(2026-11 기준): 공고 3건." in text
+    assert "[채용 사이트](https://jobs.epsilon.example/)" in text
+    assert text.rstrip().endswith(
+        "[회사 홈페이지](https://epsilon.example/ko) · [한국경제](https://www.hankyung.com/article/1) · "
+        "[한국경제 2](https://www.hankyung.com/article/2) · "
+        "[blog.unknown.example](https://blog.unknown.example/a_%28b%29)"
+    )
+
+
+def test_public_edition_leaves_other_summaries_alone():
+    from firm_analyzer.web.public_edition import public_summary
+
+    plain = "# 알파\n\n**Address:** 서울\n\n- 예전 요약, https://a.example\n"
+    assert public_summary(plain) == plain
+
+
+def test_static_site_publishes_the_short_edition(monkeypatch, catalog, tmp_path):
+    from firm_analyzer.web import static_site
+
+    make_client(monkeypatch, catalog)
+    folder = catalog / "ai_ml" / "엡실론"
+    folder.mkdir()
+    (folder / "summary.md").write_text(DEEP_SUMMARY, encoding="utf-8")
+    alpha = json.loads((catalog / "ai_ml" / "알파" / "segmentation.json").read_text(encoding="utf-8"))
+    alpha["evidence"] = {"sector": "INTERNAL-EVIDENCE (https://evidence.example)"}
+    (folder / "segmentation.json").write_text(json.dumps(alpha, ensure_ascii=False), encoding="utf-8")
+    out = tmp_path / "site"
+    static_site.export_site(out)
+
+    rows = json.loads((out / "data" / "firms.json").read_text(encoding="utf-8"))["firms"]
+    row = next(r for r in rows if r["name"] == "엡실론")
+    assert (row["researched_at"], row["research_method"], row["sector"]) == ("2026-11-17", None, "ict_software")
+    published = every_output_text(out / "data")
+    for hidden in ("INTERNAL-EVIDENCE", "in-session", "deep-research", "research_method,"):
+        assert hidden not in published
+    detail = json.loads((out / "data" / "firms" / f"{row['id']}.json").read_text(encoding="utf-8"))
+    assert "AI 생성 콘텐츠" in detail["summary"]
+    assert detail["segmentation"]["confidence"] == alpha["confidence"]
 
 
 def test_static_site_publishes_nothing_the_api_hides(monkeypatch, catalog, tmp_path):

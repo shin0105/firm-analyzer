@@ -32,7 +32,10 @@ as files, and the frontend's static build searches them in the browser.
 
 Everything in `frontend/static-site/`, which `firm-export-site` writes:
 
-- every firm's `summary.md` (with the AI-generated notice) and segmentation,
+- every firm's `summary.md` (with the AI-generated notice) and segmentation
+  labels. Deep-research profiles go out in a shorter edition: no classification
+  evidence, method or taxonomy ids, and sources as site names
+  (`src/firm_analyzer/web/public_edition.py`),
 - the CSV export (each row labelled AI-generated),
 - the map page and its data (the public 병무청 list), with your Kakao **JavaScript** key.
 

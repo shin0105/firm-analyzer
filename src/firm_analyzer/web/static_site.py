@@ -15,11 +15,14 @@ the viewer's read-only pages show, and writes the answers as files:
 
 The frontend's static build (`npm run build:static`, see frontend/vercel.json)
 copies them into the site. Only what the API already serves is written, so
-raw_search.json (scraped pages) never leaves the machine.
+raw_search.json (scraped pages) never leaves the machine. Deep-research
+profiles are published in a shorter edition (`public_edition.py`).
 """
 
 import argparse
+import csv
 import hashlib
+import io
 import json
 import os
 import shutil
@@ -30,6 +33,7 @@ from urllib.parse import quote
 
 from firm_analyzer.config import BASE_DIR
 from firm_analyzer.core.results import plain_text, summary_body, with_notice
+from firm_analyzer.web.public_edition import public_provenance, public_segmentation, public_summary
 
 DEFAULT_OUT = BASE_DIR / "frontend" / "static-site"
 #: Subfolders this command owns. They are rebuilt on every run, so a firm
@@ -60,6 +64,20 @@ def _write_json(path: Path, data) -> int:
     return len(payload)
 
 
+def _public_csv(payload: bytes) -> bytes:
+    """The CSV export with the research day only, like the pages."""
+    reader = csv.DictReader(io.StringIO(payload.decode("utf-8-sig"), newline=""))
+    columns = [c for c in reader.fieldnames or [] if c not in ("research_method", "relabelled_at")]
+    out = io.StringIO(newline="")
+    writer = csv.DictWriter(out, columns, extrasaction="ignore")
+    writer.writeheader()
+    for row in reader:
+        if row.get("researched_at"):
+            row["researched_at"] = row["researched_at"][:10]
+        writer.writerow(row)
+    return out.getvalue().encode("utf-8-sig")
+
+
 def export_site(out_dir: Path) -> dict:
     """Write the snapshot into `out_dir` and return what was written."""
     # Imported here because importing the app loads .env and builds the Flask app.
@@ -81,6 +99,10 @@ def export_site(out_dir: Path) -> dict:
         detail_path = f"/api/firms/{quote(row['category_id'], safe='')}/{quote(row['name'], safe='')}"
         detail = _get(client, detail_path).get_json()
         row["id"] = firm_id(row["category_id"], row["name"])
+        detail["summary"] = public_summary(detail["summary"], detail["segmentation"], taxonomy)
+        detail["segmentation"] = public_segmentation(detail["segmentation"])
+        public_provenance(row)
+        public_provenance(detail)
         # What the API's search matches against; the browser builds snippets from it.
         row["text"] = plain_text(summary_body(detail["summary"], detail["segmentation"], taxonomy))
         row.pop("snippet", None)
@@ -106,7 +128,7 @@ def export_site(out_dir: Path) -> dict:
     _write_json(data_dir / "results-summary.json", summary)
 
     _write_json(data_dir / "taxonomy.json", _get(client, "/api/taxonomy").get_json())
-    (data_dir / "firms_export.csv").write_bytes(_get(client, "/api/export.csv").data)
+    (data_dir / "firms_export.csv").write_bytes(_public_csv(_get(client, "/api/export.csv").data))
 
     map_dir = out_dir / "map"
     map_dir.mkdir(parents=True, exist_ok=True)

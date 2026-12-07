@@ -32,7 +32,9 @@ Vercel에는 Flask 서버가 없습니다. `firm-export-site`가 API의 응답�
 
 `firm-export-site`가 쓰는 `frontend/static-site/`의 모든 내용입니다.
 
-- 기업별 `summary.md`(AI 생성 표시 포함)와 세분류
+- 기업별 `summary.md`(AI 생성 표시 포함)와 세분류 라벨.
+  심층 조사 프로필은 분류 근거·조사 방법·분류 코드를 빼고 출처를 사이트 이름으로 줄인
+  간략판으로 나갑니다(`src/firm_analyzer/web/public_edition.py`).
 - CSV 내보내기(모든 행에 AI 생성 표시)
 - 지도 화면과 그 데이터(공개된 병무청 명단), 그리고 Kakao **JavaScript** 키
 
