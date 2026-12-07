@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Multi-axis firm segmentation: taxonomy loading, prompting, validation.
 
-The classifier asks one model call to place a firm on five independent axes
+The classifier asks one model call to place a firm on independent axes
 (sector/subsector, technology verticals, business model, value-chain position,
-organisation profile) and to cite its evidence per axis. `taxonomy.yml` holds
+organisation profile, 사람인 업종, viewer field) and to cite its evidence per axis. `taxonomy.yml` holds
 the labels and the tie-break rules; this module turns that file into a prompt
 and turns the model's answer back into a validated record.
 
@@ -118,6 +118,24 @@ def job_industry_sub_ids(taxonomy: dict, group_id: str) -> list[str]:
     return []
 
 
+def field_groups(taxonomy: dict) -> list[dict]:
+    """The viewer's areas with their sub-fields, or [] without a `fields` axis."""
+    return [g for g in taxonomy.get("fields") or [] if isinstance(g, dict) and g.get("id")]
+
+
+def has_fields(taxonomy: dict) -> bool:
+    return bool(field_groups(taxonomy))
+
+
+def default_field(sector: Optional[str], subsector: Optional[str], taxonomy: dict) -> dict:
+    """The {"group", "sub"} a record falls into when it names no field itself."""
+    for group in field_groups(taxonomy):
+        for sub in group.get("subs") or []:
+            if subsector and subsector in (sub.get("subsectors") or []):
+                return {"group": group["id"], "sub": sub["id"]}
+    return {"group": _sector_category(sector, taxonomy), "sub": None}
+
+
 def labels(taxonomy: dict) -> dict[str, dict[str, str]]:
     """Every axis's id -> Korean label, for rendering."""
     sector_labels = _label_map(taxonomy["sectors"])
@@ -127,7 +145,12 @@ def labels(taxonomy: dict) -> dict[str, dict[str, str]]:
     job_sub_labels: dict[str, str] = {}
     for group in job_industry_groups(taxonomy):
         job_sub_labels.update(_label_map(group.get("subs") or []))
+    field_sub_labels: dict[str, str] = {}
+    for group in field_groups(taxonomy):
+        field_sub_labels.update(_label_map(group.get("subs") or []))
     return {
+        "field_group": _label_map(field_groups(taxonomy)),
+        "field_sub": field_sub_labels,
         "job_industry_group": _label_map(job_industry_groups(taxonomy)),
         "job_industry_sub": job_sub_labels,
         "sector": sector_labels,
@@ -214,6 +237,17 @@ def taxonomy_digest(taxonomy: dict) -> str:
         for rule in taxonomy.get("job_industry_rules") or []:
             lines.append(f"· {rule}")
 
+    if has_fields(taxonomy):
+        lines.append("")
+        lines.append("## 축 7. 화면 분류 (분야 하나 + 그 아래 세부 분야 하나)")
+        for group in field_groups(taxonomy):
+            lines.append(f"- {group['id']} — {group.get('name', '')}")
+            for sub in group.get("subs") or []:
+                note = sub.get("note")
+                lines.append(f"    - {sub['id']} — {sub.get('name', '')}" + (f" ({note})" if note else ""))
+        for rule in taxonomy.get("field_rules") or []:
+            lines.append(f"· {rule}")
+
     lines.append("")
     lines.append("## 공통 판단 규칙")
     for rule in taxonomy.get("rules") or []:
@@ -225,7 +259,9 @@ def taxonomy_digest(taxonomy: dict) -> str:
 def output_contract(taxonomy: dict, language: str = "Korean") -> str:
     """The JSON shape the model must return for the segmentation block."""
     max_verticals = taxonomy.get("max_verticals", 3)
-    job_fields = job_conf = job_evidence = ""
+    job_fields = job_conf = job_evidence = field_line = ""
+    if has_fields(taxonomy):
+        field_line = '\n  "field": {"group": "축7 분야 id", "sub": "그 분야의 세부 분야 id"},'
     if has_job_industry(taxonomy):
         job_fields = (
             '\n  "job_industry": {"group": "축6 대분류 id", "sub": "그 대분류의 중분류 id (모르면 null)"},'
@@ -236,7 +272,7 @@ def output_contract(taxonomy: dict, language: str = "Korean") -> str:
     return f"""
 "segmentation" 객체는 정확히 다음 구조를 따릅니다.
 
-{{{job_fields}
+{{{field_line}{job_fields}
   "sector": "축1의 섹터 id",
   "subsector": "선택한 섹터에 속한 세부섹터 id (모르면 null)",
   "verticals": ["축2의 id", "최대 {max_verticals}개"],
@@ -385,6 +421,8 @@ def validate_segmentation(raw: Any, taxonomy: dict) -> dict:
     raw_profile = data.get("profile") if isinstance(data.get("profile"), dict) else {}
 
     result: dict = {}
+    if has_fields(taxonomy):
+        result["field"] = _validate_field(data.get("field"), sector, subsector, taxonomy)
     if has_job_industry(taxonomy):
         result["job_industry"] = _validate_job_industry(data.get("job_industry"), taxonomy)
 
@@ -445,19 +483,47 @@ def _validate_job_industry(raw: Any, taxonomy: dict) -> dict:
     return {"group": group, "sub": sub or None}
 
 
-def legacy_category(segmentation: dict, taxonomy: dict, valid_ids: Optional[set] = None) -> str:
-    """Map a sector onto the coarse `categories` list in config.yml.
+def _validate_field(raw: Any, sector: str, subsector: Optional[str], taxonomy: dict) -> dict:
+    """{"group", "sub"} of the viewer axis.
 
-    Output directories and the existing dashboard are keyed by those coarse
-    ids, so every segmented firm still needs one. `legacy_category` in
-    taxonomy.yml carries the mapping.
+    A known sub decides its own group. Without one, the subsector's default
+    applies, unless it belongs to another group than the one named or the
+    record says `"sub": null`: the area is known, the part of it is not.
     """
-    sector = segmentation.get("sector")
-    mapped = "general"
+    if isinstance(raw, str):
+        raw = {"group": raw, "sub": raw}
+    raw = raw if isinstance(raw, dict) else {}
+
+    groups = field_groups(taxonomy)
+    for group in groups:
+        sub = _coerce(raw.get("sub"), _ids(group.get("subs") or []), "")
+        if sub:
+            return {"group": group["id"], "sub": sub}
+    fallback = default_field(sector, subsector, taxonomy)
+    named = _coerce(raw.get("group"), _ids(groups), "")
+    if named and (named != fallback["group"] or raw.get("sub", "") is None):
+        return {"group": named, "sub": None}
+    return fallback
+
+
+def _sector_category(sector: Optional[str], taxonomy: dict) -> str:
     for entry in taxonomy["sectors"]:
         if entry.get("id") == sector:
-            mapped = entry.get("legacy_category") or "general"
-            break
+            return entry.get("legacy_category") or "general"
+    return "general"
+
+
+def legacy_category(segmentation: dict, taxonomy: dict, valid_ids: Optional[set] = None) -> str:
+    """The `categories` id of config.yml a segmented firm belongs to.
+
+    Output directories and the dashboard are keyed by those coarse ids. The
+    `field` axis names one directly, so a medical-AI firm lands under AI;
+    records without it fall back to their sector's `legacy_category`.
+    """
+    field = segmentation.get("field")
+    mapped = field.get("group") if isinstance(field, dict) else None
+    if not mapped:
+        mapped = _sector_category(segmentation.get("sector"), taxonomy)
 
     if valid_ids and mapped not in valid_ids:
         # The config's category list was customised and no longer contains the
@@ -487,6 +553,13 @@ def segmentation_markdown(segmentation: dict, taxonomy: dict) -> str:
     confidence = segmentation.get("confidence") or {}
     profile = segmentation.get("profile") or {}
 
+    field = segmentation.get("field") or {}
+    field_rows = []
+    if field:
+        field_rows = [
+            f"| 분야 | {label('field_group', field.get('group'))} › "
+            f"{label('field_sub', field.get('sub'))} | {confidence.get('sector', '-')} |",
+        ]
     job = segmentation.get("job_industry") or {}
     job_rows = []
     if job:
@@ -500,6 +573,7 @@ def segmentation_markdown(segmentation: dict, taxonomy: dict) -> str:
         "",
         "| 축 | 값 | 확신도 |",
         "| --- | --- | --- |",
+        *field_rows,
         *job_rows,
         f"| 산업 섹터 | {label('sector', segmentation.get('sector'))} | {confidence.get('sector', '-')} |",
         f"| 세부섹터 | {label('subsector', segmentation.get('subsector'))} | {confidence.get('sector', '-')} |",
@@ -532,7 +606,10 @@ def segmentation_columns(segmentation: dict) -> dict:
     profile = segmentation.get("profile") or {}
     confidence = segmentation.get("confidence") or {}
     job = segmentation.get("job_industry") or {}
+    field = segmentation.get("field") or {}
     return {
+        "field_group": field.get("group") or "",
+        "field_sub": field.get("sub") or "",
         "job_industry_group": job.get("group") or "",
         "job_industry_sub": job.get("sub") or "",
         "registered_industry": segmentation.get("registered_industry") or "",

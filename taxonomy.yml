@@ -1,12 +1,14 @@
 # Firm segmentation taxonomy
 #
-# Five independent axes, deliberately not one flat list of categories:
+# Independent axes, deliberately not one flat list of categories:
 #
 #   sectors        what the firm mainly DOES        (single label, 2 levels)
 #   verticals      which technologies it BUILDS ON  (multi-label, orthogonal)
 #   business_models how it MAKES MONEY              (single label)
 #   value_chain    where it SITS in the chain       (single label)
 #   profile        organisation shape and R&D role  (fixed enums)
+#   job_industry   where 사람인 would list it        (single label, 2 levels)
+#   fields         where the viewer shows it        (single label, 2 levels)
 #
 # Why axes instead of a longer category list: a fabless AI-chip startup is
 # "semiconductor" on the sector axis, "AI/ML" and "chip design" on the vertical
@@ -29,6 +31,11 @@
 # rules that produced it.
 #
 # Version history
+#   8 (2026-12-08)  `fields` axis: what the viewer groups firms by. The four
+#                   broad areas stay; each gets sub-fields, and a firm whose
+#                   product is AI sits under AI whatever its sector (medical
+#                   AI, AI drug discovery, AI chips, robots and self-driving).
+#                   No other axis changed.
 #   7 (2026-12-05)  The 17 gaps recorded in non-AI batches 31–33: vertical
 #                   therapeutic_modality; diagnostics_device renamed
 #                   진단·치료 의료기기; animal drugs under pharma_manufacturing;
@@ -82,7 +89,7 @@
 #                   job_industry.
 #   2 (2026-11-14)  job_industry axis (사람인 업종) and its rules.
 
-version: 7
+version: 8
 
 # ---------------------------------------------------------------------------
 # Axis 1 — Sector and subsector (single label, hierarchical)
@@ -782,6 +789,74 @@ job_industry_rules:
   - 군·방사청 납품이 확인된 방산 장비(안티드론·전파교란 포함)는 민간 판매가 함께 있어도 제조·화학 › 조선·항공·우주.
   - 코딩·직무 교육처럼 강의·멘토링·부트캠프 같은 교육 서비스가 매출의 중심이면 교육업 › 전문·기능학원, 학습 앱·콘텐츠 이용료가 중심이면 IT·웹·통신 › 포털·인터넷·컨텐츠.
   - 대분류는 판단되지만 중분류 근거가 부족하면 sub 는 null 로 두고 confidence 를 low 로 둔다. 대분류조차 판단할 수 없으면 unknown.
+
+# ---------------------------------------------------------------------------
+# Axis 7 — 화면 분류 (what the viewer groups firms by; single label, 2 levels)
+# ---------------------------------------------------------------------------
+# The sector axis files a medical-AI firm under 바이오·헬스케어 and an NPU maker
+# under 반도체. Someone looking for an AI position wants both next to the other
+# AI firms, so this axis puts them there and leaves the sector as it is.
+#
+# Group ids are the `categories` ids of config.yml: the group decides the result
+# folder a segmented firm is written to. `subsectors` lists the subsectors that
+# fall into a sub-field when a record names none. The rules below override it.
+fields:
+  - id: ai_ml
+    name: AI·소프트웨어
+    subs:
+      - {id: medical_ai, name: 의료 AI, note: 영상 판독·위험 예측·환자 모니터링}
+      - {id: bio_ai, name: AI 신약·바이오, note: 표적 탐색·후보물질 설계}
+      - {id: genai_language, name: 생성형 AI·언어·음성, note: LLM·챗봇·검색·음성·콘텐츠 생성}
+      - {id: vision_ai, name: 비전 AI, note: CCTV·영상 분석·얼굴과 문서 인식}
+      - {id: industrial_ai, name: 제조·산업 AI, note: 불량 검사·설비 예측·공정·국방}
+      - {id: mobility_ai, name: 로봇·자율주행 AI, note: 자율주행·로봇 지능·검증 시뮬레이션}
+      - {id: ai_chip, name: AI 반도체, note: NPU·AI 가속기}
+      - {id: ai_infra, name: AI 인프라·경량화, note: GPU 운영·MLOps·추론 최적화·학습데이터}
+      - {id: finance_ai, name: 금융 AI, note: 투자 분석·주문 집행}
+      - {id: service_ai, name: 광고·교육·커머스 AI, note: 추천·광고·학습·뷰티}
+      - {id: data_platform, name: 데이터·예측 분석, note: 데이터 플랫폼·수요와 기상 예측, subsectors: [data_ai_solution]}
+      - {id: infosec, name: 정보보안, note: 네트워크·인증·암호·모의해킹, subsectors: [security]}
+      - {id: system_sw, name: 시스템SW·클라우드, note: DBMS·미들웨어·가상화·개발도구, subsectors: [system_infra_sw]}
+      - {id: business_sw, name: 업무·산업용 SW, note: ERP·MES·3D 설계·전자문서, subsectors: [app_platform_sw]}
+      - {id: it_service, name: IT서비스·SI, note: 공공과 기업 시스템 구축, subsectors: [it_service_si]}
+      - {id: game_app, name: 게임·앱 서비스, note: 게임·소비자용 앱, subsectors: [game, consumer_internet]}
+  - id: healthcare
+    name: 바이오·헬스케어
+    subs:
+      - {id: drug_bio, name: 신약·바이오, note: 항체·세포·유전자 치료제, subsectors: [drug_discovery]}
+      - {id: medical_device, name: 의료기기, note: 진단·치료 장비와 재료, subsectors: [diagnostics_device]}
+      - {id: health_it, name: 의료 IT·디지털헬스, note: 병원정보시스템·디지털치료기기, subsectors: [digital_health]}
+      - {id: research_cro, name: 연구장비·임상·분석, note: 실험 장비·CRO·CDMO, subsectors: [research_tools, cro_cdmo]}
+      - {id: pharma, name: 제약, note: 완제의약품·동물약품, subsectors: [pharma_manufacturing]}
+      - {id: beauty_food, name: 화장품·건강식품, subsectors: [cosmetic_food]}
+  - id: finance
+    name: 금융·핀테크
+    subs:
+      - {id: fintech, name: 핀테크·금융서비스, subsectors: [bank_insurance, payments, credit_risk]}
+      - {id: asset_quant, name: 자산운용·퀀트, subsectors: [asset_quant]}
+      - {id: digital_asset, name: 블록체인·디지털자산, subsectors: [digital_assets]}
+      - {id: finance_data, name: 금융정보·평가}
+  - id: general
+    name: 제조·산업·기타
+    subs:
+      - {id: semi_electronics, name: 반도체·전자, note: 칩 설계·장비·소재·센서, subsectors: [fabless_design, design_service_eda, semi_materials, semi_equipment, display, passive_pcb, sensor_optics, quantum_hardware, it_devices]}
+      - {id: machinery_robot, name: 기계·로봇·검사장비, subsectors: [robotics_automation, industrial_machinery]}
+      - {id: mobility_aero, name: 자동차·항공우주·조선, subsectors: [auto_parts, autonomous_electronics, aerospace_defense, marine_shipbuilding]}
+      - {id: materials_energy, name: 화학·소재·에너지, subsectors: [fine_chemicals, battery_storage, renewable_energy, power_generation, metals_ceramics, environment_recycle]}
+      - {id: construction_geo, name: 건설·공간정보, note: 설계·측량·GIS·에너지관리, subsectors: [construction_engineering, geospatial, smart_city_energy]}
+      - {id: telecom_media, name: 통신·미디어·광고, subsectors: [network_equipment, broadcast_media, content_entertainment, adtech, publishing_info]}
+      - {id: commerce_consumer, name: 유통·소비재·서비스, note: 커머스·물류·식품·이동 서비스, subsectors: [ecommerce_platform, logistics_supply, food_agri, consumer_goods, mobility_service]}
+      - {id: education, name: 교육, subsectors: [education]}
+      - {id: research_public, name: 연구기관·시험인증·대학, subsectors: [government_research, university_industry, testing_certification, other]}
+
+field_rules:
+  - 먼저 회사가 주로 파는 것을 본다. 그 핵심이 AI(모델·AI 소프트웨어·AI 칩·AI 로봇)면 섹터가 무엇이든 ai_ml 아래에 둔다. AI 가 다른 제품의 부가 기능이거나 사내에서만 쓰이면 본래 업종의 분야에 둔다.
+  - medical_ai 는 판독·진단 보조·위험 예측·환자 모니터링 AI 가 주력일 때다. 장비와 함께 팔아도 AI 분석이 제품의 핵심이면 여기다. 영상 장비·치료기기가 주력이고 AI 가 기능 하나면 medical_device, 병원정보시스템과 디지털치료기기가 주력이면 health_it 다.
+  - bio_ai 는 AI 로 신약 표적이나 후보물질을 찾는 플랫폼이 사업의 중심일 때다.
+  - ai_chip 은 NPU·AI 가속기(IP 포함)가 주력일 때다. 일반 SoC·영상 IP 에 AI 블록이 들어간 정도면 semi_electronics 다.
+  - mobility_ai 는 자율주행·로봇의 인지와 판단을 직접 개발해 파는 회사다(검증 시뮬레이터 포함). AI 없이 구동부·제어기만 만들면 machinery_robot 이나 mobility_aero 다.
+  - 제조 현장의 불량 검사·설비 예측은 영상을 쓰더라도 industrial_ai, 그 밖의 CCTV·얼굴·문서 인식은 vision_ai 다.
+  - 명단은 연구소 단위이므로, 연구소가 하는 일이 회사 주력과 다르고 그 내용이 출처로 확인되면 연구소가 하는 일을 따른다(예. 게임사의 AI 연구 조직은 genai_language, 정보 DB 회사의 금융공학 연구소는 finance_data).
 
 # ---------------------------------------------------------------------------
 # Global tie-break rules (injected verbatim into the prompt)

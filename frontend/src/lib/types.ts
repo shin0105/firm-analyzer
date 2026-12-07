@@ -7,11 +7,48 @@ export interface CategorySummary {
   color: string;
 }
 
-/** `GET /api/results/summary` — category id → summary, plus a `total` number. */
+/** The firms on the active list, broken down by the labels the viewer browses by. */
+export interface ResultsOverview {
+  /** Firms with labels; the rest only have a short summary. */
+  segmented: number;
+  /** Sub-field id → firms (`fields` in `taxonomy.yml`). */
+  fields: Record<string, number>;
+  /** 사람인 업종 with the firms in each, most first. */
+  job_industry: { group: string; sub: string | null; count: number }[];
+  /** The active 인원배정 list; `dropped` firms have a summary but left the list. */
+  roster: { name: string; year: number | null; rows: number; dropped: number } | null;
+}
+
+/** `GET /api/results/summary` — category id → summary, plus a `total` number and the `overview`. */
 export type ResultsSummaryResponse = Record<
   string,
-  { name: string; count: number; color?: string } | number
+  { name: string; count: number; color?: string } | ResultsOverview | number
 >;
+
+/** Where a firm stands on the active 인원배정 list (see `roster_index` in `core/roster.py`). */
+export interface RosterStatus {
+  /** `dropped`: only on an earlier list. `unlisted`: on none. */
+  status: 'listed' | 'dropped' | 'unlisted';
+  /** The year of the last list that names the firm. */
+  year: number | null;
+  /** 업종구분, e.g. "중소기업"; null unless listed. */
+  kind: string | null;
+  /** 배정인원 as printed: a number, or "총괄배정". */
+  seats: string | null;
+  /** The name a dropped firm has on the active list now, and its profile if there is one. */
+  successor: {
+    name: string;
+    relation: string | null;
+    category_id?: string | null;
+    firm?: string | null;
+  } | null;
+}
+
+/** A firm's place in the viewer's own tree (`fields` in `taxonomy.yml`). */
+export interface FieldLabel {
+  group: string;
+  sub: string | null;
+}
 
 /** A firm's place on 사람인's 업종 tree (`job_industry` in `taxonomy.yml`). */
 export interface JobIndustry {
@@ -21,6 +58,8 @@ export interface JobIndustry {
 
 /** `segmentation.json` for a firm — see `taxonomy.yml` for the ids. */
 export interface Segmentation {
+  /** Absent on firms labelled before taxonomy version 8. */
+  field?: FieldLabel;
   /** Absent on firms segmented before the 사람인 업종 axis existed. */
   job_industry?: JobIndustry;
   sector: string;
@@ -68,7 +107,11 @@ export interface FirmListItem extends ResearchProvenance {
   category_id: string;
   category: string;
   address: string;
+  /** Null without a list to compare with; absent in older snapshots. */
+  roster?: RosterStatus | null;
   segmented: boolean;
+  field_group?: string | null;
+  field_sub?: string | null;
   sector: string | null;
   subsector: string | null;
   verticals: string[];
@@ -84,6 +127,8 @@ export interface FirmListItem extends ResearchProvenance {
 export interface FirmQuery {
   q?: string;
   category?: string;
+  /** An area id or a sub-field id of `fields` in `taxonomy.yml`. */
+  field?: string;
   sector?: string;
   vertical?: string;
   business_model?: string;
@@ -91,6 +136,8 @@ export interface FirmQuery {
   job_industry?: string;
   confidence?: string;
   segmented?: 'true' | 'false';
+  /** Which firms to search: those on the active list (default), those that left it, or both. */
+  roster?: 'current' | 'dropped' | 'all';
 }
 
 /** `GET /api/firms` */
@@ -99,6 +146,8 @@ export interface FirmListResponse {
   count: number;
   /** Firms scanned before `q` and the filters (all of them, or one category's). */
   total: number;
+  /** Firms that left the active list and match too, but were not asked for. */
+  dropped_matches?: number;
 }
 
 /** `GET /api/firms/:categoryId/:firmName` */
@@ -107,6 +156,7 @@ export interface FirmDetail extends ResearchProvenance {
   category_id: string;
   category: string;
   address: string;
+  roster?: RosterStatus | null;
   summary: string;
   segmentation: Segmentation | null;
 }
@@ -127,6 +177,11 @@ export interface JobIndustryGroup extends TaxonomyEntry {
   subs?: TaxonomyEntry[];
 }
 
+/** One area of the viewer; its id is a result category. */
+export interface FieldGroup extends TaxonomyEntry {
+  subs?: (TaxonomyEntry & { note?: string })[];
+}
+
 /** `GET /api/taxonomy` — the parts of `taxonomy.yml` the UI reads. */
 export interface Taxonomy {
   sectors: TaxonomySector[];
@@ -135,6 +190,8 @@ export interface Taxonomy {
   value_chain: TaxonomyEntry[];
   profile: Record<string, TaxonomyEntry[]>;
   confidence_levels?: string[];
+  /** Absent before taxonomy version 8. */
+  fields?: FieldGroup[];
   /** 사람인's 업종 tree, with where and when it was copied from. */
   job_industry?: {
     source?: string;
@@ -271,20 +328,27 @@ export interface JobsResponse {
   active: string | null;
 }
 
-/** Split a summary response into ordered categories and a total. */
+/** Split a summary response into ordered categories, a total and the overview. */
 export function parseResultsSummary(data: ResultsSummaryResponse): {
   categories: CategorySummary[];
   total: number;
+  /** Null in snapshots written before it existed. */
+  overview: ResultsOverview | null;
 } {
   const categories: CategorySummary[] = [];
   let total = 0;
+  let overview: ResultsOverview | null = null;
 
   for (const [id, value] of Object.entries(data ?? {})) {
     if (id === 'total') {
       total = typeof value === 'number' ? value : 0;
       continue;
     }
-    if (value && typeof value === 'object') {
+    if (id === 'overview') {
+      overview = value as ResultsOverview;
+      continue;
+    }
+    if (value && typeof value === 'object' && 'count' in value) {
       categories.push({
         id,
         name: value.name ?? id,
@@ -294,5 +358,5 @@ export function parseResultsSummary(data: ResultsSummaryResponse): {
     }
   }
 
-  return { categories, total };
+  return { categories, total, overview };
 }

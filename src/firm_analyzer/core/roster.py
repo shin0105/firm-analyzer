@@ -11,6 +11,9 @@ starts from.
   a file that no longer exists) the newest year's list is used.
 - Firms are matched across years on a normalised name (`firm_key`), so
   "㈜가우디오랩" and "가우디오랩 주식회사" count as the same firm.
+- `roster_index` tells the viewer whether a summarized firm is still on the
+  active list. `data/roster_successors.csv` names the firms that left a list
+  only because the company or its lab changed its name.
 
 CLI (also `firm-roster`):
 
@@ -384,6 +387,99 @@ def diff_csv_bytes(diff: RosterDiff, part: str) -> bytes:
     rows = diff.added if part == "added" else diff.removed
     frame = pd.DataFrame(rows, columns=list(DISPLAY_COLUMNS) if not rows else None)
     return frame.to_csv(index=False).encode("utf-8-sig")
+
+
+# ---------------------------------------------------------------------------
+# Status of a summarized firm
+# ---------------------------------------------------------------------------
+
+#: A firm is on the active list, was only on an earlier one, or was on neither.
+LISTED, DROPPED, UNLISTED = "listed", "dropped", "unlisted"
+#: 이전_이름, 현재_이름, 관계, 근거. Not a list itself: it has no 업체명 column.
+SUCCESSORS_CSV = "roster_successors.csv"
+
+
+@dataclass
+class RosterIndex:
+    """The active list and the ones before it, looked up by `firm_key`."""
+
+    name: str
+    year: Optional[int]
+    rows: int
+    current: dict = field(default_factory=dict)
+    earlier: dict = field(default_factory=dict)
+    successors: dict = field(default_factory=dict)
+
+    def status(self, firm_name: str) -> dict:
+        key = firm_key(firm_name)
+        row = self.current.get(key)
+        if row is not None:
+            return {"status": LISTED, "year": self.year, "kind": row.get("업종구분") or None,
+                    "seats": row.get("배정인원") or None, "successor": None}
+        year = self.earlier.get(key)
+        if year is None:
+            return {"status": UNLISTED, "year": None, "kind": None, "seats": None, "successor": None}
+        return {"status": DROPPED, "year": year, "kind": None, "seats": None,
+                "successor": self.successors.get(key)}
+
+    def is_current_name(self, firm_name: str) -> bool:
+        """Spelled exactly as on the active list, not just the same key."""
+        row = self.current.get(firm_key(firm_name))
+        return row is not None and row["업체명"] == firm_name
+
+
+def _read_successors(path: Path, current: dict) -> dict:
+    if not path.is_file():
+        return {}
+    successors = {}
+    for row in read_roster(path).to_dict(orient="records"):
+        now = current.get(firm_key(row.get("현재_이름", "")))
+        if now is not None:  # else that name has left the list as well
+            successors[firm_key(row.get("이전_이름", ""))] = {
+                "name": now["업체명"], "relation": row.get("관계") or None,
+            }
+    return successors
+
+
+_index_cache: dict = {}
+
+
+def roster_index(config: Optional[dict] = None) -> Optional[RosterIndex]:
+    """The index for the active list, or None when there is no list to compare with.
+
+    Rebuilt when a list, the successor file or the active choice changes.
+    """
+    active = active_roster_path(config)
+    if active is None or not active.is_file():
+        return None
+    year = infer_year(active.name)
+    earlier = sorted(
+        (int(match.group(1)), path)
+        for path in data_dir().iterdir()
+        if (match := ROSTER_NAME.match(path.name)) and path.is_file()
+        and year is not None and int(match.group(1)) < year
+    )
+    successors = data_dir() / SUCCESSORS_CSV
+    files = [active, *(path for _, path in earlier), successors]
+    stamp = tuple((str(path), path.stat().st_mtime_ns if path.is_file() else None) for path in files)
+    if stamp in _index_cache:
+        return _index_cache[stamp]
+
+    try:
+        frame = normalize_roster(read_roster(active))
+        index = RosterIndex(name=active.name, year=year, rows=len(frame))
+        for row in frame.to_dict(orient="records"):
+            index.current.setdefault(firm_key(row["업체명"]), row)
+        for list_year, path in earlier:  # oldest first, so the latest year wins
+            for name in normalize_roster(read_roster(path))["업체명"]:
+                index.earlier[firm_key(name)] = list_year
+        index.successors = _read_successors(successors, index.current)
+    except RosterError as exc:
+        print(f"Could not index {active.name}: {exc}", file=sys.stderr)
+        return None
+    _index_cache.clear()
+    _index_cache[stamp] = index
+    return index
 
 
 # ---------------------------------------------------------------------------

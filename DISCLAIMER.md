@@ -15,7 +15,7 @@ Firm Analyzer가 만드는 **기업 요약과 세분류는 AI 언어 모델이 �
 
 ### 기업 명단
 
-`data/`의 명단은 병무청이 공개한 「전문연구요원 인원배정 현황」 PDF를 변환한 것입니다. 변환 과정에서 누락이나 오기가 생길 수 있으므로 원본 문서가 우선합니다. 이 프로젝트는 병무청 및 명단에 포함된 어떤 기업과도 관련이 없습니다.
+`data/`의 명단은 병무청이 공개한 「전문연구요원 인원배정 현황」 PDF를 변환한 것입니다. 변환 과정에서 누락이나 오기가 생길 수 있으므로 원본 문서가 우선합니다. 최근 명단에서 빠졌다는 표시는 두 해의 업체 이름을 비교한 결과라서, 이름을 바꾼 업체가 빠진 것으로 보일 수 있습니다. 이 프로젝트는 병무청 및 명단에 포함된 어떤 기업과도 관련이 없습니다.
 
 ### 보증의 부인
 
@@ -51,7 +51,7 @@ Every `summary.md`, every screen that shows a summary, and every CSV export carr
 
 ### Firm lists
 
-The lists in `data/` are conversions of the 「전문연구요원 인원배정 현황」 PDFs published by the Military Manpower Administration. Conversion can introduce omissions or errors; the original documents take precedence. This project is not affiliated with the Military Manpower Administration or with any company on the lists.
+The lists in `data/` are conversions of the 「전문연구요원 인원배정 현황」 PDFs published by the Military Manpower Administration. Conversion can introduce omissions or errors; the original documents take precedence. A firm is marked as dropped from the newest list by comparing names, so a firm that changed its name can appear to have left. This project is not affiliated with the Military Manpower Administration or with any company on the lists.
 
 ### No warranty
 

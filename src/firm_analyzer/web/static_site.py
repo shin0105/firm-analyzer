@@ -7,8 +7,8 @@ the viewer's read-only pages show, and writes the answers as files:
 
     data/results-summary.json   GET /api/results/summary (counted from the firms below)
     data/taxonomy.json          GET /api/taxonomy
-    data/firms.json             GET /api/firms, plus each firm's file id and summary
-                                prose, so the browser can search without a server
+    data/firms.json             GET /api/firms?roster=all, plus each firm's file id and
+                                summary prose, so the browser can search without a server
     data/firms/<id>.json        GET /api/firms/<category>/<firm>
     data/firms_export.csv       GET /api/export.csv
     map/index.html, static/     GET /map and the files it loads
@@ -27,7 +27,6 @@ import json
 import os
 import shutil
 import sys
-from collections import Counter
 from pathlib import Path
 from urllib.parse import quote
 
@@ -87,7 +86,7 @@ def export_site(out_dir: Path) -> dict:
     config = web.load_config()
     taxonomy = web._load_taxonomy_or_none()
 
-    rows = _get(client, "/api/firms").get_json()["firms"]
+    rows = _get(client, "/api/firms?roster=all").get_json()["firms"]
     if not rows:
         raise ExportError("No summarized firms to publish. Run firm-summarize first.")
 
@@ -114,17 +113,7 @@ def export_site(out_dir: Path) -> dict:
 
     # Counted from the exported rows rather than read from /api/results/summary,
     # which may come from Supabase: the dashboard has to agree with the list.
-    counts = Counter(row["category_id"] for row in rows)
-    summary = {
-        cat["id"]: {
-            "name": cat.get("name", cat["id"]),
-            "count": counts.get(cat["id"], 0),
-            "color": cat.get("color", "#607D8B"),
-        }
-        for cat in config.get("categories", [])
-        if cat.get("id")
-    }
-    summary["total"] = len(rows)
+    summary = web.summarize_rows(rows, config)
     _write_json(data_dir / "results-summary.json", summary)
 
     _write_json(data_dir / "taxonomy.json", _get(client, "/api/taxonomy").get_json())
@@ -138,6 +127,7 @@ def export_site(out_dir: Path) -> dict:
     kakao_enabled = config.get("app", {}).get("enable_kakao_map", True)
     return {
         "firms": len(rows),
+        "dropped": len(rows) - summary["total"],
         "index_bytes": index_bytes,
         "kakao_key_missing": bool(kakao_enabled) and not os.getenv("KAKAO_JS_API_KEY"),
     }
@@ -163,8 +153,8 @@ def main():
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
 
-    print(f"Wrote {result['firms']} firms to {out_dir} "
-          f"(firms.json {result['index_bytes'] / 1_000_000:.1f} MB).")
+    print(f"Wrote {result['firms']} firms to {out_dir}, {result['dropped']} of them no longer on "
+          f"the active list (firms.json {result['index_bytes'] / 1_000_000:.1f} MB).")
     if result["kakao_key_missing"]:
         print("Warning: KAKAO_JS_API_KEY is not set, so the map page will not load a map.",
               file=sys.stderr)

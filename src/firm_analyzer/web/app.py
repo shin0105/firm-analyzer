@@ -14,6 +14,7 @@ import atexit
 import os
 import sys
 import tempfile
+from collections import Counter
 from pathlib import Path, PurePosixPath
 from typing import Optional
 from urllib.parse import quote
@@ -27,7 +28,7 @@ from firm_analyzer.core import roster
 from firm_analyzer.core import segmentation as seg
 from firm_analyzer.llm import PROVIDER_IDS, describe_providers, resolve_provider_id
 from firm_analyzer.core.results import (
-    iter_firm_dirs,
+    listed_firms,
     load_json,
     parse_summary_header,
     plain_text,
@@ -114,24 +115,54 @@ def valid_category_ids(config: dict) -> set:
 
 
 def get_results_summary():
-    """Number of processed firms per category."""
+    """Number of processed firms per category, and the `overview` of them."""
     config = load_config()
-    output_dir = results_dir(config)
+    filters = parse_firm_filters({"roster": "all"}, config, None)
+    rows, _, _ = search_firms(config, filters, None)
+    return summarize_rows(rows, config)
 
-    summary = {}
-    total = 0
-    for cat in config.get("categories", []):
-        cat_path = output_dir / cat["id"]
-        count = len([d for d in cat_path.iterdir() if d.is_dir()]) if cat_path.is_dir() else 0
-        summary[cat["id"]] = {
-            "name": cat["name"],
-            "count": count,
+
+def summarize_rows(rows: list, config: dict) -> dict:
+    """/api/results/summary from /api/firms rows of every roster status.
+
+    Firms that have left the active 인원배정 list are counted once, under
+    `overview.roster.dropped`, and nowhere else.
+    """
+    current = [row for row in rows if not _is_dropped(row["roster"])]
+    counts = Counter(row["category_id"] for row in current)
+    summary = {
+        cat["id"]: {
+            "name": cat.get("name", cat["id"]),
+            "count": counts.get(cat["id"], 0),
             "color": cat.get("color", "#607D8B"),
         }
-        total += count
+        for cat in config.get("categories", [])
+        if cat.get("id")
+    }
+    summary["total"] = len(current)
 
-    summary["total"] = total
+    index = roster.roster_index(config)
+    job_pairs = Counter((row["job_industry_group"], row["job_industry_sub"])
+                        for row in current if row["job_industry_group"])
+    summary["overview"] = {
+        "segmented": sum(row["segmented"] for row in current),
+        "fields": dict(Counter(row["field_sub"] for row in current if row["field_sub"])),
+        "job_industry": [
+            {"group": group, "sub": sub, "count": count}
+            for (group, sub), count in job_pairs.most_common()
+        ],
+        "roster": index and {
+            "name": index.name,
+            "year": index.year,
+            "rows": index.rows,
+            "dropped": len(rows) - len(current),
+        },
+    }
     return summary
+
+
+def _is_dropped(status: Optional[dict]) -> bool:
+    return bool(status) and status["status"] == roster.DROPPED
 
 
 def get_firms_by_category(category_id):
@@ -163,6 +194,11 @@ def get_firms_by_category(category_id):
     return sorted(firms, key=lambda x: x["name"])
 
 
+#: /api/firms?roster=: firms still on the active list (and those on no list),
+#: firms that have left it, or both.
+ROSTER_SCOPES = ("current", "dropped", "all")
+
+
 class BadFilter(ValueError):
     """A /api/firms query parameter that names no configured id."""
 
@@ -180,8 +216,8 @@ def _load_taxonomy_or_none() -> Optional[dict]:
 def parse_firm_filters(args, config: dict, taxonomy: Optional[dict]) -> dict:
     """Validate /api/firms query parameters against config and taxonomy ids."""
     filters = {key: (args.get(key) or "").strip() for key in
-               ("q", "category", "sector", "vertical", "business_model", "job_industry",
-                "confidence", "segmented")}
+               ("q", "category", "field", "sector", "vertical", "business_model", "job_industry",
+                "confidence", "segmented", "roster")}
 
     if filters["category"] and filters["category"] not in valid_category_ids(config):
         raise BadFilter(f"Unknown category: {filters['category']}")
@@ -206,6 +242,18 @@ def parse_firm_filters(args, config: dict, taxonomy: Optional[dict]) -> dict:
         if filters["job_industry"] not in groups | subs:
             raise BadFilter(f"Unknown job_industry: {filters['job_industry']}")
 
+    # The viewer's own axis works the same way: an area or one of its sub-fields.
+    if filters["field"]:
+        if taxonomy is None:
+            raise BadFilter("The segmentation taxonomy could not be loaded")
+        names = seg.labels(taxonomy)
+        if filters["field"] not in {*names["field_group"], *names["field_sub"]}:
+            raise BadFilter(f"Unknown field: {filters['field']}")
+
+    filters["roster"] = filters["roster"] or "current"
+    if filters["roster"] not in ROSTER_SCOPES:
+        raise BadFilter(f"roster must be one of {', '.join(ROSTER_SCOPES)}, not {filters['roster']}")
+
     levels = (taxonomy or {}).get("confidence_levels") or ["high", "medium", "low"]
     if filters["confidence"] and filters["confidence"] not in levels:
         raise BadFilter(f"Unknown confidence: {filters['confidence']}")
@@ -226,11 +274,15 @@ def parse_firm_filters(args, config: dict, taxonomy: Optional[dict]) -> dict:
 def _matches_segmentation(segmentation: Optional[dict], filters: dict) -> bool:
     if filters["segmented"] is not None and (segmentation is not None) != filters["segmented"]:
         return False
-    if not (filters["sector"] or filters["vertical"] or filters["business_model"]
+    if not (filters["field"] or filters["sector"] or filters["vertical"] or filters["business_model"]
             or filters["job_industry"] or filters["confidence"]):
         return True
     if segmentation is None:
         return False
+    if filters["field"]:
+        field = segmentation.get("field") or {}
+        if filters["field"] not in (field.get("group"), field.get("sub")):
+            return False
     if filters["job_industry"]:
         job = segmentation.get("job_industry") or {}
         if filters["job_industry"] not in (job.get("group"), job.get("sub")):
@@ -247,41 +299,57 @@ def _matches_segmentation(segmentation: Optional[dict], filters: dict) -> bool:
     return True
 
 
-def search_firms(config: dict, filters: dict, taxonomy: Optional[dict]) -> tuple[list, int]:
-    """Light rows for every firm folder that passes `filters`, plus the number scanned.
+def search_firms(config: dict, filters: dict, taxonomy: Optional[dict]) -> tuple[list, int, int]:
+    """Light rows for every firm that passes `filters`.
+
+    Returns the rows, the number of firms in scope before `q` and the label
+    filters, and how many firms that left the active list match but are out of
+    scope (`roster=current`).
 
     Sorted by firm name across categories, except that firms whose name
     matches `q` come before those that only match in their summary text.
     """
     names = {cat["id"]: cat.get("name", cat["id"]) for cat in config.get("categories", []) if cat.get("id")}
-    category_ids = [filters["category"]] if filters["category"] else list(names)
     needle = filters["q"].casefold()
+    scope = filters["roster"]
 
     rows = []
-    total = 0
-    for category_id, firm_dir in iter_firm_dirs(results_dir(config), category_ids):
-        if firm_dir.is_symlink():
-            continue  # summarize never writes one, and firm_detail refuses them
-        total += 1
-        segmentation = load_json(firm_dir / "segmentation.json")
+    total = dropped_matches = 0
+    for firm in listed_firms(results_dir(config), names, roster.roster_index(config)):
+        if filters["category"] and firm.category_id != filters["category"]:
+            continue
+        if scope == "dropped" and not firm.dropped:
+            continue
+        in_scope = scope != "current" or not firm.dropped
+        total += in_scope
+
+        segmentation = load_json(firm.path / "segmentation.json")
         segmentation = segmentation if isinstance(segmentation, dict) else None
         if not _matches_segmentation(segmentation, filters):
             continue
 
-        text = read_text(firm_dir / "summary.md")
-        name_match = bool(needle) and needle in firm_dir.name.casefold()
+        name = firm.path.name
+        text = read_text(firm.path / "summary.md")
+        name_match = bool(needle) and needle in name.casefold()
         if needle and not name_match and needle not in text.casefold():
+            continue
+        if not in_scope:
+            dropped_matches += 1
             continue
 
         seg_record = segmentation or {}
         header = parse_summary_header(text)
         job = seg_record.get("job_industry") or {}
-        rows.append(((not name_match, firm_dir.name, category_id), {
-            "name": firm_dir.name,
-            "category_id": category_id,
-            "category": names[category_id],
+        field = seg_record.get("field") or {}
+        rows.append(((not name_match, name, firm.category_id), {
+            "name": name,
+            "category_id": firm.category_id,
+            "category": names[firm.category_id],
             "address": header.fields.get("Address", ""),
+            "roster": firm.roster,
             "segmented": segmentation is not None,
+            "field_group": field.get("group") or None,
+            "field_sub": field.get("sub") or None,
             "sector": seg_record.get("sector") or None,
             "subsector": seg_record.get("subsector") or None,
             "verticals": seg_record.get("verticals") or [],
@@ -294,7 +362,7 @@ def search_firms(config: dict, filters: dict, taxonomy: Optional[dict]) -> tuple
         }))
 
     rows.sort(key=lambda row: row[0])
-    return [row for _, row in rows], total
+    return [row for _, row in rows], total, dropped_matches
 
 
 def research_provenance(header) -> dict:
@@ -418,8 +486,8 @@ def list_firms():
     except BadFilter as e:
         return jsonify({"success": False, "error": str(e)}), 400
 
-    firms, total = search_firms(config, filters, taxonomy)
-    return jsonify({"firms": firms, "count": len(firms), "total": total})
+    firms, total, dropped = search_firms(config, filters, taxonomy)
+    return jsonify({"firms": firms, "count": len(firms), "total": total, "dropped_matches": dropped})
 
 
 @app.route("/api/firms/<category_id>/<firm_name>", methods=["GET"])
@@ -445,15 +513,29 @@ def firm_detail(category_id, firm_name):
         "category_id": category_id,
         "category": category_name,
         "address": header.fields.get("Address", ""),
+        "roster": _roster_status(config, firm_dir),
         "summary": text,
         "segmentation": segmentation if isinstance(segmentation, dict) else None,
         **research_provenance(header),
     })
 
 
+def _roster_status(config: dict, firm_dir: Path) -> Optional[dict]:
+    """One firm's status, with the folder of its successor when it has one."""
+    index = roster.roster_index(config)
+    if index is None:
+        return None
+    status = index.status(firm_dir.name)
+    if status["successor"]:
+        for firm in listed_firms(results_dir(config), sorted(valid_category_ids(config)), index):
+            if firm.path.resolve() == firm_dir:
+                return firm.roster
+    return status
+
+
 @app.route("/api/export.csv", methods=["GET"])
 def export_csv():
-    """Every processed firm as one CSV, rebuilt from the result folders."""
+    """The firms on the active list as one CSV, rebuilt from the result folders."""
     from firm_analyzer.core.export import DEFAULT_EXPORT, export_csv_bytes
 
     return Response(

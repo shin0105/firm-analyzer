@@ -6,7 +6,8 @@ The per-category `<category>_firms.csv` files are appended to as summarize
 runs and fall out of step with the folders (firms summarized before a column
 existed, folders moved by `firm-segment --relocate`, runs that stopped early).
 This rebuilds a single table from the folders themselves, with the
-segmentation columns, so it always matches what the viewer shows.
+segmentation columns and each firm's status on the active 인원배정 list. The
+viewer's CSV download leaves out firms that have left the list, like its pages.
 
 Every row carries a `notice` column marking it as AI-generated and
 unverified, so the label survives rows being copied into other documents.
@@ -21,14 +22,19 @@ import pandas as pd
 
 from firm_analyzer.config import BASE_DIR, load_config, results_dir
 from firm_analyzer.core.results import collect_records
+from firm_analyzer.core.roster import roster_index
 from firm_analyzer.notice import EXPORT_NOTICE
 
 DEFAULT_EXPORT = "firms_export.csv"
 
 
-def export_frame(config: dict, output_dir: Optional[Path] = None) -> pd.DataFrame:
-    """All firm folders as a DataFrame, one row per firm."""
-    records = collect_records(output_dir or results_dir(config), config.get("categories", []))
+def export_frame(
+    config: dict, output_dir: Optional[Path] = None, current_only: bool = False
+) -> pd.DataFrame:
+    """All firm folders as a DataFrame, one row per folder; see `collect_records`."""
+    records = collect_records(
+        output_dir or results_dir(config), config.get("categories", []), roster_index(config), current_only
+    )
     frame = pd.DataFrame(records)
     if not frame.empty:
         frame.insert(0, "notice", EXPORT_NOTICE)
@@ -36,9 +42,9 @@ def export_frame(config: dict, output_dir: Optional[Path] = None) -> pd.DataFram
 
 
 def export_csv_bytes(config: dict) -> bytes:
-    """The export as UTF-8 CSV with a BOM, so Excel shows Korean correctly."""
+    """The firms the viewer lists, as UTF-8 CSV with a BOM so Excel shows Korean correctly."""
     buffer = io.StringIO()
-    export_frame(config).to_csv(buffer, index=False)
+    export_frame(config, current_only=True).to_csv(buffer, index=False)
     return buffer.getvalue().encode("utf-8-sig")
 
 

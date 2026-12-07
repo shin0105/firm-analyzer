@@ -39,7 +39,7 @@ IDENTITY_LEVELS = ("high", "medium", "low")
 ROSTER_DIFF_NAMES = 15
 TAXONOMY_FILE = Path(__file__).resolve().parent.parent / "taxonomy.yml"
 #: segmentation.json keys a review can record as changed.
-REVIEW_AXES = ("job_industry", "sector", "subsector", "verticals", "business_model",
+REVIEW_AXES = ("field", "job_industry", "sector", "subsector", "verticals", "business_model",
                "value_chain", "profile")
 
 

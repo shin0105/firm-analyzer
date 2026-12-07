@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any, Iterable, Iterator, Optional
 
 from firm_analyzer.core import segmentation as seg
+from firm_analyzer.core.roster import DROPPED, UNLISTED, RosterIndex, firm_key
 from firm_analyzer.notice import AI_NOTICE_MARKDOWN, NOTICE_MARKER, SOURCES_HEADING
 
 HEADER_FIELD = re.compile(r"^\*\*([^*]+?):\*\*\s*(.*)$")
@@ -88,6 +89,63 @@ def iter_firm_dirs(output_dir: Path, category_ids: Iterable[str]) -> Iterator[tu
         for firm_dir in sorted(category_path.iterdir()):
             if firm_dir.is_dir():
                 yield category_id, firm_dir
+
+
+@dataclass
+class ListedFirm:
+    """A firm folder and where the firm stands on the active 인원배정 list."""
+
+    category_id: str
+    path: Path
+    #: `RosterIndex.status`, or None when there is no list to compare with.
+    roster: Optional[dict] = None
+
+    @property
+    def dropped(self) -> bool:
+        return bool(self.roster) and self.roster["status"] == DROPPED
+
+
+def listed_firms(
+    output_dir: Path, category_ids: Iterable[str], index: Optional[RosterIndex]
+) -> list[ListedFirm]:
+    """Every firm once, with its status on the active list.
+
+    Lists spell a firm differently from year to year ("(주)", spaces), so one
+    firm can have two folders. The one with labels is kept, then the one named
+    as on the active list. Folders of firms on no list are never merged.
+    """
+    firms = [
+        ListedFirm(category_id, firm_dir, index.status(firm_dir.name) if index else None)
+        for category_id, firm_dir in iter_firm_dirs(output_dir, category_ids)
+        if not firm_dir.is_symlink()  # summarize never writes one
+    ]
+    if index is None:
+        return firms
+
+    def rank(firm: ListedFirm) -> tuple:
+        return (not (firm.path / "segmentation.json").is_file(), not index.is_current_name(firm.path.name))
+
+    best: dict[str, ListedFirm] = {}
+    kept = []
+    for firm in firms:
+        if firm.roster["status"] == UNLISTED:
+            kept.append(firm)
+            continue
+        key = firm_key(firm.path.name)
+        if key not in best or rank(firm) < rank(best[key]):
+            best[key] = firm
+    kept += best.values()
+
+    for firm in best.values():
+        successor = firm.roster["successor"]
+        if successor:
+            now = best.get(firm_key(successor["name"]))
+            firm.roster["successor"] = {
+                **successor,
+                "category_id": now.category_id if now else None,
+                "firm": now.path.name if now else None,
+            }
+    return kept
 
 
 def resolve_firm_dir(category_path: Path, firm_name: str) -> Optional[Path]:
@@ -180,7 +238,9 @@ def snippet(text: str, needle: str = "", width: int = 90) -> str:
     return out
 
 
-def firm_record(category_id: str, category_name: str, firm_dir: Path) -> dict:
+def firm_record(
+    category_id: str, category_name: str, firm_dir: Path, roster: Optional[dict] = None
+) -> dict:
     """One flat row describing a firm folder, for CSV export."""
     header = parse_summary_header(read_text(firm_dir / "summary.md"))
     webpage = load_json(firm_dir / "webpage.json")
@@ -194,6 +254,10 @@ def firm_record(category_id: str, category_name: str, firm_dir: Path) -> dict:
         "address": header.fields.get("Address", ""),
         "category_id": category_id,
         "category": category_name,
+        # listed | dropped | unlisted on the active 인원배정 list, and the year of the
+        # last list that names the firm.
+        "roster_status": (roster or {}).get("status") or "",
+        "roster_year": (roster or {}).get("year") or "",
         "webpage": url,
         "webpage_confidence": (webpage.get("confidence") or "") if url else "",
         "segmented": segmentation is not None,
@@ -208,11 +272,24 @@ def firm_record(category_id: str, category_name: str, firm_dir: Path) -> dict:
     return record
 
 
-def collect_records(output_dir: Path, categories: list) -> list[dict]:
-    """A row per firm folder across every configured category."""
+def collect_records(
+    output_dir: Path, categories: list, index: Optional[RosterIndex] = None, current_only: bool = False
+) -> list[dict]:
+    """A row per firm folder across every configured category.
+
+    With `current_only`, a row per firm the viewer lists by default: firms that
+    left the active list and second folders of the same firm are left out.
+    """
     names = {cat["id"]: cat.get("name", cat["id"]) for cat in categories if cat.get("id")}
+    if current_only:
+        return [
+            firm_record(firm.category_id, names[firm.category_id], firm.path, firm.roster)
+            for firm in listed_firms(output_dir, names, index)
+            if not firm.dropped
+        ]
     return [
-        firm_record(category_id, names[category_id], firm_dir)
+        firm_record(category_id, names[category_id], firm_dir,
+                    index.status(firm_dir.name) if index else None)
         for category_id, firm_dir in iter_firm_dirs(output_dir, names)
     ]
 

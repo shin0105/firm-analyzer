@@ -47,6 +47,53 @@ def home(monkeypatch, tmp_path):
     return tmp_path, config
 
 
+# --- Status of a summarized firm ---------------------------------------------------
+
+def test_roster_index_follows_the_active_list(home):
+    root, config = home
+    LIST_2027.to_csv(root / "data" / "2027_전문연구요원_인원배정.csv", index=False)
+    index = roster.roster_index(config)
+    assert (index.year, index.rows) == (2027, 3)
+    assert index.status("알파 기업부설연구소 주식회사")["status"] == roster.LISTED
+    assert index.status("베타")["status"] == roster.DROPPED and index.status("베타")["year"] == 2026
+    assert index.status("처음 보는 곳")["status"] == roster.UNLISTED
+    assert index.is_current_name("델타(주)") and not index.is_current_name("델타")
+
+    # With the older list active nothing has left it, and later firms are not "dropped".
+    config["data"]["roster"] = "2026_전문연구요원_인원배정.csv"
+    older = roster.roster_index(config)
+    assert older.status("베타")["status"] == roster.LISTED
+    assert older.status("델타")["status"] == roster.UNLISTED
+
+
+def test_roster_index_rereads_a_changed_list(home):
+    root, config = home
+    assert roster.roster_index(config) is roster.roster_index(config)
+    path = root / "data" / "2026_전문연구요원_인원배정.csv"
+    LIST_2026.iloc[:1].to_csv(path, index=False)
+    os.utime(path, (1, 1))
+    assert roster.roster_index(config).rows == 1
+
+
+def test_no_list_means_no_index(home):
+    root, config = home
+    (root / "data" / "2026_전문연구요원_인원배정.csv").unlink()
+    assert roster.roster_index(config) is None
+
+
+def test_shipped_successors_name_firms_on_the_lists():
+    """Each row must start from a name only on an earlier list and end on the 2026 one."""
+    index = roster.roster_index({"data": {"roster": "2026_전문연구요원_인원배정.csv"}})
+    rows = roster.read_roster(REPO_ROOT / "data" / roster.SUCCESSORS_CSV).to_dict(orient="records")
+    assert rows
+    assert not roster.is_roster_file(REPO_ROOT / "data" / roster.SUCCESSORS_CSV)
+    for row in rows:
+        status = index.status(row["이전_이름"])
+        assert status["status"] == roster.DROPPED, row
+        assert status["successor"] == {"name": row["현재_이름"], "relation": row["관계"]}, row
+        assert row["관계"] in ("사명 변경", "연구소 변경") and row["근거"]
+
+
 # --- Normalising ----------------------------------------------------------------
 
 def test_yearly_allocation_column_is_renamed_and_aliases_apply():

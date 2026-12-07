@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
-import { ArrowUpRight, FileText, Search, X } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, FileText, Search, X } from 'lucide-react';
 import { getFirmDetail, getResultsSummary, getTaxonomy, searchFirms } from '../lib/data';
 import { useAsync, type AsyncState } from '../lib/useAsync';
 import { useMediaQuery } from '../lib/useMediaQuery';
@@ -9,10 +9,12 @@ import {
   type FirmDetail,
   type FirmListItem,
   type FirmListResponse,
+  type RosterStatus,
   type Taxonomy,
   type TaxonomyEntry,
 } from '../lib/types';
 import { categoryLabel, categoryTone, categoryViews } from '../lib/categories';
+import { groupByField, rosterLine, subFields, type SubField } from '../lib/fields';
 import { cx, formatCount, shortPlace } from '../lib/format';
 import { splitSummary } from '../lib/summary';
 import { ErrorState, LoadingState, Spinner } from '../components/States';
@@ -22,6 +24,10 @@ import { AiLine } from '../components/AiNotice';
 
 /** How long typing must pause before the search reaches the URL and the API. */
 const SEARCH_DEBOUNCE_MS = 250;
+
+/** One line that scrolls sideways on phones and wraps on wider screens. */
+const CHIP_ROW =
+  '-mx-4 flex min-w-0 gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:flex-wrap md:overflow-visible md:px-0';
 
 /** Offered when a search finds nothing. */
 const EXAMPLE_QUERIES = ['반도체', 'LLM', '신약', '자율주행'];
@@ -41,8 +47,8 @@ interface Selection {
 
 /** Taxonomy ids to their Korean names. */
 interface Names {
-  sectors: Map<string, string>;
-  subsectors: Map<string, string>;
+  /** The sub-fields the list is grouped by. */
+  fields: Map<string, SubField>;
   verticals: Map<string, string>;
   businessModels: Map<string, string>;
   valueChain: Map<string, string>;
@@ -52,30 +58,18 @@ interface Names {
 
 function buildNames(taxonomy: Taxonomy | null): Names {
   const byId = (entries?: TaxonomyEntry[]) => new Map((entries ?? []).map((e) => [e.id, e.name]));
-  const subsectors = new Map<string, string>();
-  for (const sector of taxonomy?.sectors ?? []) {
-    for (const sub of sector.subsectors ?? []) subsectors.set(sub.id, sub.name);
-  }
   const jobIndustry = new Map<string, string>();
   for (const group of taxonomy?.job_industry?.groups ?? []) {
     jobIndustry.set(group.id, group.name);
     for (const sub of group.subs ?? []) jobIndustry.set(sub.id, sub.name);
   }
   return {
-    sectors: byId(taxonomy?.sectors),
-    subsectors,
+    fields: subFields(taxonomy),
     verticals: byId(taxonomy?.verticals),
     businessModels: byId(taxonomy?.business_models),
     valueChain: byId(taxonomy?.value_chain),
     jobIndustry,
   };
-}
-
-/** "ICT·소프트웨어 › 데이터·AI 솔루션" */
-function sectorLine(names: Names, sector: string | null, subsector: string | null): string {
-  if (!sector) return '';
-  const main = names.sectors.get(sector) ?? sector;
-  return subsector ? `${main} › ${names.subsectors.get(subsector) ?? subsector}` : main;
 }
 
 /** Where a job seeker would find the firm on 사람인: "IT·웹·통신 › 솔루션·SI·ERP·CRM". */
@@ -151,33 +145,91 @@ function FirmSheet({
   );
 }
 
+/** Says that a firm has left the active list, and what it is called there now. */
+function DroppedNotice({
+  roster,
+  activeYear,
+  onOpen,
+}: {
+  roster: RosterStatus;
+  activeYear: number | null;
+  onOpen: (selection: Selection) => void;
+}) {
+  const { successor } = roster;
+  return (
+    <div className="rounded-xl bg-warn-tint px-4 py-3 text-sm">
+      <p className="font-bold text-warn">{activeYear ?? '현재'}년 인원배정 명단에 없는 업체예요</p>
+      <p className="mt-0.5 text-ink-2">
+        {roster.year}년 명단까지만 있었어요. 전문연구요원으로 지원하기 전에 병무청에서 확인하세요.
+      </p>
+      {successor && (
+        <p className="mt-1.5 text-ink-2">
+          {successor.relation === '사명 변경'
+            ? `회사 이름이 바뀌어 ${activeYear}년 명단에는 이렇게 올라 있어요: `
+            : `같은 회사의 연구소가 ${activeYear}년 명단에 있어요: `}
+          {successor.firm && successor.category_id ? (
+            <button
+              type="button"
+              className="link text-left"
+              onClick={() =>
+                onOpen({ categoryId: successor.category_id ?? '', name: successor.firm ?? '', address: '' })
+              }
+            >
+              {successor.name}
+            </button>
+          ) : (
+            <b>{successor.name}</b>
+          )}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function FirmDetailView({
   selected,
   detail,
   names,
   term,
   headingId,
+  activeYear,
+  onOpen,
 }: {
   selected: Selection;
   detail: AsyncState<FirmDetail | null>;
   names: Names;
   term: string;
   headingId: string;
+  activeYear: number | null;
+  onOpen: (selection: Selection) => void;
 }) {
   const data = detail.status === 'success' ? detail.data : null;
   const parts = useMemo(() => (data ? splitSummary(data.summary, data.name) : null), [data]);
   const seg = data?.segmentation ?? null;
   const place = shortPlace(data?.address || selected.address);
   const website = parts?.facts.find((fact) => fact.href);
+  const field = seg?.field?.sub ? names.fields.get(seg.field.sub) : undefined;
+  const dropped = data?.roster?.status === 'dropped';
+  const listed = rosterLine(data?.roster);
 
   const facts: { label: string; value: ReactNode }[] = [];
+  if (field) {
+    facts.push({
+      label: '분야',
+      value: (
+        <>
+          {categoryLabel(field.group)} › {field.name}
+          {field.note && <span className="ml-2 text-xs font-normal text-meta">{field.note}</span>}
+        </>
+      ),
+    });
+  }
   if (seg) {
     const job = jobLine(names, seg.job_industry?.group, seg.job_industry?.sub);
     if (job) facts.push({ label: '사람인 업종', value: job });
-    facts.push({ label: '섹터', value: sectorLine(names, seg.sector, seg.subsector) });
     const verticals = seg.verticals.filter((id) => id !== 'none');
     if (verticals.length) {
-      facts.push({ label: '버티컬', value: verticals.map((id) => names.verticals.get(id) ?? id).join(' · ') });
+      facts.push({ label: '기술', value: verticals.map((id) => names.verticals.get(id) ?? id).join(' · ') });
     }
     if (seg.business_model) {
       facts.push({ label: '사업 모델', value: names.businessModels.get(seg.business_model) ?? seg.business_model });
@@ -198,6 +250,7 @@ function FirmDetailView({
       });
     }
   }
+  if (listed) facts.push({ label: `${data?.roster?.year ?? ''} 명단`.trim(), value: listed });
   for (const fact of parts?.facts ?? []) {
     facts.push({
       label: fact.label,
@@ -237,15 +290,18 @@ function FirmDetailView({
         <div className="flex flex-wrap gap-1.5">
           <span className="pill">
             <span className="swatch" style={{ background: categoryTone(selected.categoryId) }} aria-hidden="true" />
-            {categoryLabel(selected.categoryId, data?.category)}
+            {field?.name ?? categoryLabel(selected.categoryId, data?.category)}
           </span>
           {place && <span className="pill">{place}</span>}
+          {dropped && <span className="pill pill-dropped">{activeYear} 명단 제외</span>}
+          {data && !seg && !dropped && <span className="pill">짧은 요약만 있음</span>}
         </div>
         <h2 id={headingId} className="text-[22px] leading-snug font-extrabold tracking-[-0.025em] md:text-2xl">
-          {selected.name}
+          {dropped ? <s className="name-dropped">{selected.name}</s> : selected.name}
         </h2>
         <AiLine />
       </header>
+      {dropped && data?.roster && <DroppedNotice roster={data.roster} activeYear={activeYear} onOpen={onOpen} />}
 
       {detail.status === 'loading' && (
         <div className="grid gap-3" role="status">
@@ -307,10 +363,12 @@ export default function SummaryViewer() {
   const [searchParams, setSearchParams] = useSearchParams();
   const categoryParam = searchParams.get('category') ?? '';
   const qParam = searchParams.get('q') ?? '';
-  const sectorParam = searchParams.get('sector') ?? '';
+  const fieldParam = searchParams.get('field') ?? '';
   const verticalParam = searchParams.get('vertical') ?? '';
   const jobParam = searchParams.get('job_industry') ?? '';
   const segmentedOnly = searchParams.get('segmented') === 'true';
+  // The list shows the active 인원배정 list; this switches to the firms that left it.
+  const showDropped = searchParams.get('roster') === 'dropped';
 
   const updateParams = useCallback(
     (patch: Record<string, string>) => {
@@ -354,9 +412,10 @@ export default function SummaryViewer() {
 
   const summary = useAsync(async () => parseResultsSummary(await getResultsSummary()));
   const categories = useMemo(() => categoryViews(summary.data?.categories ?? []), [summary.data]);
+  const roster = summary.data?.overview?.roster ?? null;
+  const activeYear = roster?.year ?? null;
 
   const taxonomy = useAsync(getTaxonomy);
-  const sectors = useMemo(() => taxonomy.data?.sectors ?? [], [taxonomy.data]);
   // "none" is never stored on a firm, so filtering by it could only come up empty.
   const verticals = useMemo(
     () => (taxonomy.data?.verticals ?? []).filter((v) => v.id !== 'none'),
@@ -371,8 +430,10 @@ export default function SummaryViewer() {
 
   // A stale bookmark can name an id that no longer exists; once the valid ids
   // are known, such a value is treated as unset.
-  const category = summary.data ? (categories.some((c) => c.id === categoryParam) ? categoryParam : '') : categoryParam;
-  const sector = taxonomy.data ? (sectors.some((s) => s.id === sectorParam) ? sectorParam : '') : sectorParam;
+  // A sub-field names its own area, so a link only needs `field`.
+  const field = names.fields.get(fieldParam) ?? null;
+  const categoryId = field?.group ?? categoryParam;
+  const category = summary.data ? (categories.some((c) => c.id === categoryId) ? categoryId : '') : categoryId;
   const vertical = taxonomy.data
     ? verticals.some((v) => v.id === verticalParam)
       ? verticalParam
@@ -380,11 +441,14 @@ export default function SummaryViewer() {
     : verticalParam;
   const jobIndustry = taxonomy.data ? (names.jobIndustry.has(jobParam) ? jobParam : '') : jobParam;
   const searchTerm = qParam.trim();
-  const filtering = Boolean(searchTerm || sector || vertical || jobIndustry || segmentedOnly);
+  const filtering = Boolean(searchTerm || category || vertical || jobIndustry || segmentedOnly);
 
   // Only the search term goes to the server. Category and segmentation are
   // narrowed here, so every chip and option can say how many firms it leaves.
-  const firms = useAsync(() => searchFirms({ q: searchTerm || undefined }), [searchTerm]);
+  const firms = useAsync(
+    () => searchFirms({ q: searchTerm || undefined, roster: showDropped ? 'dropped' : undefined }),
+    [searchTerm, showDropped],
+  );
 
   // Keep the previous result on screen while a refined search loads, rather
   // than flashing a spinner on every pause in typing.
@@ -398,29 +462,29 @@ export default function SummaryViewer() {
   const all = base?.firms ?? [];
   const keepSegmented = (f: FirmListItem) => !segmentedOnly || f.segmented;
   const keepCategory = (f: FirmListItem) => !category || f.category_id === category;
-  const keepSector = (f: FirmListItem) => !sector || f.sector === sector;
+  const keepField = (f: FirmListItem) => !field || f.field_sub === field.id;
   const keepVertical = (f: FirmListItem) => !vertical || f.verticals.includes(vertical);
   // A 대분류 id matches every 중분류 under it.
   const keepJob = (f: FirmListItem) =>
     !jobIndustry || f.job_industry_group === jobIndustry || f.job_industry_sub === jobIndustry;
 
   const visible = all.filter(
-    (f) => keepSegmented(f) && keepCategory(f) && keepSector(f) && keepVertical(f) && keepJob(f),
+    (f) => keepSegmented(f) && keepCategory(f) && keepField(f) && keepVertical(f) && keepJob(f),
   );
   const categoryCounts = countBy(
-    all.filter((f) => keepSegmented(f) && keepSector(f) && keepVertical(f) && keepJob(f)),
+    all.filter((f) => keepSegmented(f) && keepVertical(f) && keepJob(f)),
     (f) => [f.category_id],
   );
-  const sectorCounts = countBy(
+  const fieldCounts = countBy(
     all.filter((f) => keepSegmented(f) && keepCategory(f) && keepVertical(f) && keepJob(f)),
-    (f) => [f.sector],
+    (f) => [f.field_sub ?? null],
   );
   const verticalCounts = countBy(
-    all.filter((f) => keepSegmented(f) && keepCategory(f) && keepSector(f) && keepJob(f)),
+    all.filter((f) => keepSegmented(f) && keepCategory(f) && keepField(f) && keepJob(f)),
     (f) => f.verticals,
   );
   const jobCounts = countBy(
-    all.filter((f) => keepSegmented(f) && keepCategory(f) && keepSector(f) && keepVertical(f)),
+    all.filter((f) => keepSegmented(f) && keepCategory(f) && keepField(f) && keepVertical(f)),
     (f) => [f.job_industry_group, f.job_industry_sub],
   );
   // Before the first result arrives, the chips show the category totals.
@@ -432,10 +496,23 @@ export default function SummaryViewer() {
       : id
         ? (categories.find((c) => c.id === id)?.count ?? 0)
         : (summary.data?.total ?? 0);
-  // Sector and vertical filters only help once some firms are segmented.
+  // Label filters only help once some firms have labels.
   const showSegmentFilters =
     taxonomy.status === 'success' &&
-    (all.some((f) => f.segmented) || Boolean(sector || vertical || jobIndustry || segmentedOnly));
+    (all.some((f) => f.segmented) || Boolean(field || vertical || jobIndustry || segmentedOnly));
+  // The sub-fields of the chosen area that hold a firm, plus the chosen one.
+  const areaFields = [...names.fields.values()].filter(
+    (sub) => sub.group === category && ((fieldCounts.get(sub.id) ?? 0) > 0 || sub.id === field?.id),
+  );
+  // Headings help browsing. A search is ordered by relevance, and one sub-field needs no heading.
+  const groups =
+    !searchTerm && !field && visible.some((f) => f.field_sub)
+      ? groupByField(
+          visible,
+          categories.map((c) => c.id),
+          names.fields,
+        )
+      : null;
 
   const [selected, setSelected] = useState<Selection | null>(null);
   // Full summaries are fetched one at a time, only for the firm being read.
@@ -448,19 +525,20 @@ export default function SummaryViewer() {
 
   const resetFilters = () => {
     setDraft('');
-    updateParams({ q: '', sector: '', vertical: '', job_industry: '', segmented: '', category: '' });
+    updateParams({ q: '', field: '', vertical: '', job_industry: '', segmented: '', category: '' });
   };
 
   const runExample = (query: string) => {
     setDraft(query);
-    updateParams({ q: query, sector: '', vertical: '', job_industry: '', segmented: '', category: '' });
+    updateParams({ q: query, field: '', vertical: '', job_industry: '', segmented: '', category: '', roster: '' });
   };
 
+  const scopeText = showDropped ? `${activeYear ?? ''} 명단에서 빠진 업체` : activeYear ? `${activeYear} 명단` : '전체';
   const statusText = !base
     ? ''
-    : filtering || category
-      ? `${formatCount(visible.length)}곳 · 전체 ${formatCount(base.total)}곳 중`
-      : `전체 ${formatCount(visible.length)}곳`;
+    : filtering
+      ? `${formatCount(visible.length)}곳 · ${scopeText} ${formatCount(base.total)}곳 중`
+      : `${scopeText} ${formatCount(visible.length)}곳`;
 
   const detailView = selected && (
     <FirmDetailView
@@ -469,17 +547,168 @@ export default function SummaryViewer() {
       names={names}
       term={searchTerm}
       headingId="firm-detail-heading"
+      activeYear={activeYear}
+      onOpen={setSelected}
     />
   );
+
+  const firmItem = (firm: FirmListItem) => {
+    const current = selected?.categoryId === firm.category_id && selected?.name === firm.name;
+    const dropped = firm.roster?.status === 'dropped';
+    const jobSub = firm.job_industry_sub ? names.jobIndustry.get(firm.job_industry_sub) : undefined;
+    const sub = firm.field_sub ? names.fields.get(firm.field_sub) : undefined;
+    const meta = [
+      // The heading above already says it in a grouped list.
+      !groups && (sub?.name ?? categoryLabel(firm.category_id, firm.category)),
+      jobSub && `사람인 ${jobSub}`,
+      shortPlace(firm.address),
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    return (
+      <li key={`${firm.category_id}/${firm.name}`}>
+        <button
+          type="button"
+          aria-current={current}
+          onClick={() => setSelected({ categoryId: firm.category_id, name: firm.name, address: firm.address })}
+          className={cx(
+            'grid w-full gap-0.5 rounded-xl px-3 py-2.5 text-left transition-colors',
+            current ? 'bg-pen-tint' : 'hover:bg-canvas',
+          )}
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            <span className={cx('truncate text-[14.5px] leading-snug font-bold', current && 'text-pen')}>
+              {dropped ? (
+                <s className="name-dropped">
+                  <Highlight text={firm.name} term={searchTerm} />
+                </s>
+              ) : (
+                <Highlight text={firm.name} term={searchTerm} />
+              )}
+            </span>
+            {dropped && <span className="pill pill-dropped flex-none">{activeYear} 제외</span>}
+          </span>
+          <span className="flex min-w-0 items-center gap-1.5 text-xs text-meta">
+            <span className="swatch size-2" style={{ background: categoryTone(firm.category_id) }} aria-hidden="true" />
+            <span className="truncate">{meta}</span>
+          </span>
+          {firm.roster?.successor && (
+            <span className="truncate text-xs font-medium text-ink-2">
+              {activeYear} 명단 이름: {firm.roster.successor.name}
+            </span>
+          )}
+          {firm.snippet && (
+            <span className="line-clamp-2 text-[13px] leading-normal text-ink-2">
+              <Highlight text={firm.snippet} term={searchTerm} />
+            </span>
+          )}
+        </button>
+      </li>
+    );
+  };
 
   return (
     <div className="flex flex-col gap-4 lg:h-full">
       <header className="page-header mb-0">
         <h1 className="page-title">업체 요약</h1>
-        <p className="page-subtitle">업체 이름이나 키워드로 찾고, AI가 정리한 요약을 읽어요</p>
+        <p className="page-subtitle">
+          {activeYear
+            ? `${activeYear}년 전문연구요원 인원배정 명단에 있는 업체를 분야별로 찾고 AI 요약을 읽어요`
+            : '업체 이름이나 키워드로 찾고, AI가 정리한 요약을 읽어요'}
+        </p>
       </header>
 
-      <div className="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(340px,400px)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
+      {summary.status === 'error' && (
+        <p className="text-sm text-meta">분야 목록을 불러오지 못했어요. {summary.error}</p>
+      )}
+      {categories.length > 0 && (
+        <section aria-label="분야 고르기" className="card grid grid-cols-1 gap-3 px-4 py-3.5 md:px-5 md:py-4">
+          {showDropped && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl bg-warn-tint px-3.5 py-2.5 text-sm">
+              <p className="text-ink-2">
+                <b className="text-warn">{activeYear} 명단에서 빠진 업체</b>를 보고 있어요. 예전 명단에는 있었지만{' '}
+                {activeYear}년 인원배정 명단에는 없어요.
+              </p>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm ml-auto"
+                onClick={() => updateParams({ roster: '', category: '', field: '' })}
+              >
+                <ArrowLeft size={15} strokeWidth={2} aria-hidden="true" />
+                {activeYear} 명단으로
+              </button>
+            </div>
+          )}
+          <div className="flex items-center gap-3">
+            <div role="group" aria-label="분야" className={CHIP_ROW}>
+              <button
+                type="button"
+                className="chip"
+                aria-pressed={!category}
+                onClick={() => updateParams({ category: '', field: '' })}
+              >
+                전체
+                <span className="chip-count">{formatCount(chipCount(null))}</span>
+              </button>
+              {categories.map((cat) => {
+                const count = chipCount(cat.id);
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    className="chip"
+                    aria-pressed={category === cat.id}
+                    data-empty={count === 0}
+                    onClick={() => updateParams({ category: cat.id, field: '' })}
+                  >
+                    <span className="swatch" style={{ background: cat.tone }} aria-hidden="true" />
+                    {cat.label}
+                    <span className="chip-count">{formatCount(count)}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {!showDropped && Boolean(roster?.dropped) && (
+              <button
+                type="button"
+                className="ml-auto hidden flex-none text-[13px] font-medium text-meta hover:text-ink md:block"
+                onClick={() => updateParams({ roster: 'dropped', category: '', field: '', segmented: '' })}
+              >
+                <s>빠진 업체</s> {formatCount(roster?.dropped ?? 0)}곳 보기
+              </button>
+            )}
+          </div>
+
+          {areaFields.length > 0 && (
+            <div role="group" aria-label={`${categoryLabel(category)} 세부 분야`} className={cx(CHIP_ROW, 'border-t border-line pt-3')}>
+              <button
+                type="button"
+                className="chip chip-sub"
+                aria-pressed={!field}
+                onClick={() => updateParams({ category, field: '' })}
+              >
+                세부 전체
+              </button>
+              {areaFields.map((sub) => (
+                <button
+                  key={sub.id}
+                  type="button"
+                  className="chip chip-sub"
+                  aria-pressed={field?.id === sub.id}
+                  title={sub.note}
+                  onClick={() => updateParams({ category, field: sub.id })}
+                >
+                  {sub.name}
+                  <span className="chip-count">{formatCount(fieldCounts.get(sub.id) ?? 0)}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {field?.note && <p className="text-[13px] text-meta">{field.name}: {field.note}</p>}
+        </section>
+      )}
+
+      <div className="grid grid-cols-1 gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(340px,400px)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
         <section aria-label="업체 목록" className="card flex flex-col p-0 md:p-0 lg:min-h-0">
           {/* On phones the search stays pinned under the top bar while the list scrolls. */}
           <div className="sticky top-14 z-10 rounded-t-card bg-card px-4 pt-4 pb-3 lg:static">
@@ -523,44 +752,6 @@ export default function SummaryViewer() {
           </div>
 
           <div className="grid gap-3 border-b border-line px-4 pb-3">
-            {summary.status === 'error' && (
-              <p className="text-sm text-meta">분야 목록을 불러오지 못했어요. {summary.error}</p>
-            )}
-            {categories.length > 0 && (
-              <div
-                role="group"
-                aria-label="분야"
-                className="-mx-4 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0"
-              >
-                <button
-                  type="button"
-                  className="chip"
-                  aria-pressed={!category}
-                  onClick={() => updateParams({ category: '' })}
-                >
-                  전체
-                  <span className="chip-count">{formatCount(chipCount(null))}</span>
-                </button>
-                {categories.map((cat) => {
-                  const count = chipCount(cat.id);
-                  return (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      className="chip"
-                      aria-pressed={category === cat.id}
-                      data-empty={count === 0}
-                      onClick={() => updateParams({ category: cat.id })}
-                    >
-                      <span className="swatch" style={{ background: cat.tone }} aria-hidden="true" />
-                      {cat.label}
-                      <span className="chip-count">{formatCount(count)}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
             {showSegmentFilters && (
               <div role="group" aria-label="세분류 필터" className="flex flex-wrap items-center gap-1.5">
                 {jobGroups.length > 0 && (
@@ -598,29 +789,8 @@ export default function SummaryViewer() {
                   </>
                 )}
 
-                <label className="visually-hidden" htmlFor="filter-sector">
-                  산업 섹터
-                </label>
-                <select
-                  id="filter-sector"
-                  className="select-chip"
-                  data-active={Boolean(sector)}
-                  value={sector}
-                  onChange={(event) => updateParams({ sector: event.target.value })}
-                >
-                  <option value="">섹터 전체</option>
-                  {sectors.map((s) => {
-                    const count = sectorCounts.get(s.id) ?? 0;
-                    return (
-                      <option key={s.id} value={s.id} disabled={count === 0 && s.id !== sector}>
-                        {s.name} ({count})
-                      </option>
-                    );
-                  })}
-                </select>
-
                 <label className="visually-hidden" htmlFor="filter-vertical">
-                  기술 버티컬
+                  기술
                 </label>
                 <select
                   id="filter-vertical"
@@ -629,7 +799,7 @@ export default function SummaryViewer() {
                   value={vertical}
                   onChange={(event) => updateParams({ vertical: event.target.value })}
                 >
-                  <option value="">버티컬 전체</option>
+                  <option value="">기술 전체</option>
                   {verticals.map((v) => {
                     const count = verticalCounts.get(v.id) ?? 0;
                     return (
@@ -646,20 +816,20 @@ export default function SummaryViewer() {
                   aria-pressed={segmentedOnly}
                   onClick={() => updateParams({ segmented: segmentedOnly ? '' : 'true' })}
                 >
-                  세분류된 업체만
+                  자세히 조사한 업체만
                 </button>
               </div>
             )}
             {taxonomy.status === 'error' && (
               <p className="text-[13px] text-meta">
-                세분류 목록을 불러오지 못해 사람인 업종·섹터·버티컬 필터를 쓸 수 없어요.
+                분류 목록을 불러오지 못해 세부 분야·사람인 업종·기술 필터를 쓸 수 없어요.
               </p>
             )}
 
             <div className="flex min-h-5 items-center gap-2" aria-live="polite">
               <span className="caption">{statusText}</span>
               {refreshing && <Spinner small label="찾는 중" />}
-              {(filtering || category) && (
+              {filtering && (
                 <button
                   type="button"
                   className="ml-auto text-[13px] font-semibold text-ink-2 hover:text-ink"
@@ -680,6 +850,11 @@ export default function SummaryViewer() {
                 <p className="font-bold">
                   {searchTerm ? `'${searchTerm}' 검색 결과가 없어요` : '조건에 맞는 업체가 없어요'}
                 </p>
+                {Boolean(base.dropped_matches) && (
+                  <button type="button" className="link text-[13.5px]" onClick={() => updateParams({ roster: 'dropped', category: '', field: '', vertical: '', job_industry: '', segmented: '' })}>
+                    {activeYear} 명단에서 빠진 업체 중에는 {formatCount(base.dropped_matches ?? 0)}곳 있어요
+                  </button>
+                )}
                 <p className="text-sm text-meta">이렇게 찾아보세요</p>
                 <div className="flex flex-wrap justify-center gap-1.5">
                   {EXAMPLE_QUERIES.filter((q) => q !== searchTerm).map((query) => (
@@ -688,7 +863,7 @@ export default function SummaryViewer() {
                     </button>
                   ))}
                 </div>
-                {(filtering || category) && (
+                {filtering && (
                   <button type="button" className="link text-[13.5px]" onClick={resetFilters}>
                     필터 모두 지우기
                   </button>
@@ -696,53 +871,47 @@ export default function SummaryViewer() {
               </div>
             )}
 
-            {visible.length > 0 && (
+            {visible.length > 0 && groups && (
+              <div aria-busy={refreshing} className="grid gap-4">
+                {groups.map((group) => (
+                  <section key={group.key} aria-label={group.sub?.name ?? `${categoryLabel(group.categoryId)} 세부 분류 전`}>
+                    <h2 className="sticky top-0 z-[1] flex items-baseline gap-2 bg-card px-3 pt-2 pb-1.5 text-[13px] font-bold">
+                      <span
+                        className="swatch translate-y-px"
+                        style={{ background: categoryTone(group.categoryId) }}
+                        aria-hidden="true"
+                      />
+                      {!category && (
+                        <span className="font-medium text-meta">{categoryLabel(group.categoryId)} ›</span>
+                      )}
+                      {group.sub?.name ?? '세부 분류 전'}
+                      <span className="chip-count">{formatCount(group.firms.length)}</span>
+                      {!group.sub && <span className="text-xs font-normal text-meta">짧은 요약만 있는 업체</span>}
+                    </h2>
+                    <ul className="grid gap-0.5">{group.firms.map(firmItem)}</ul>
+                  </section>
+                ))}
+              </div>
+            )}
+            {visible.length > 0 && !groups && (
               <ul aria-label="검색 결과" aria-busy={refreshing} className="grid gap-0.5">
-                {visible.map((firm) => {
-                  const current = selected?.categoryId === firm.category_id && selected?.name === firm.name;
-                  const jobSub = firm.job_industry_sub ? names.jobIndustry.get(firm.job_industry_sub) : undefined;
-                  const meta = [
-                    !category && categoryLabel(firm.category_id, firm.category),
-                    sectorLine(names, firm.sector, firm.subsector),
-                    jobSub && `사람인 ${jobSub}`,
-                    shortPlace(firm.address),
-                  ]
-                    .filter(Boolean)
-                    .join(' · ');
-                  return (
-                    <li key={`${firm.category_id}/${firm.name}`}>
-                      <button
-                        type="button"
-                        aria-current={current}
-                        onClick={() =>
-                          setSelected({ categoryId: firm.category_id, name: firm.name, address: firm.address })
-                        }
-                        className={cx(
-                          'grid w-full gap-0.5 rounded-xl px-3 py-2.5 text-left transition-colors',
-                          current ? 'bg-pen-tint' : 'hover:bg-canvas',
-                        )}
-                      >
-                        <span className={cx('truncate text-[14.5px] leading-snug font-bold', current && 'text-pen')}>
-                          <Highlight text={firm.name} term={searchTerm} />
-                        </span>
-                        <span className="flex min-w-0 items-center gap-1.5 text-xs text-meta">
-                          <span
-                            className="swatch size-2"
-                            style={{ background: categoryTone(firm.category_id) }}
-                            aria-hidden="true"
-                          />
-                          <span className="truncate">{meta}</span>
-                        </span>
-                        {firm.snippet && (
-                          <span className="line-clamp-2 text-[13px] leading-normal text-ink-2">
-                            <Highlight text={firm.snippet} term={searchTerm} />
-                          </span>
-                        )}
-                      </button>
-                    </li>
-                  );
-                })}
+                {visible.map(firmItem)}
               </ul>
+            )}
+            {!showDropped && visible.length > 0 && searchTerm && Boolean(base?.dropped_matches) && (
+              <p className="px-3 py-3 text-[13px] text-meta">
+                {activeYear} 명단에서 빠진 업체 중에도 {formatCount(base?.dropped_matches ?? 0)}곳 있어요.{' '}
+                <button type="button" className="link" onClick={() => updateParams({ roster: 'dropped', category: '', field: '', vertical: '', job_industry: '', segmented: '' })}>
+                  보기
+                </button>
+              </p>
+            )}
+            {!showDropped && !searchTerm && Boolean(roster?.dropped) && base && (
+              <p className="px-3 py-3 text-[13px] text-meta md:hidden">
+                <button type="button" className="link" onClick={() => updateParams({ roster: 'dropped', category: '', field: '', segmented: '' })}>
+                  {activeYear} 명단에서 빠진 업체 {formatCount(roster?.dropped ?? 0)}곳 보기
+                </button>
+              </p>
             )}
           </div>
         </section>

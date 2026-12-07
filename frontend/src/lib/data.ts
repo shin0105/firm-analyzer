@@ -76,6 +76,7 @@ function snippet(text: string, needle: string, width = 90): string {
 /** The segmentation filters of `/api/firms`, applied to a snapshot row. */
 function matchesFilters(firm: SnapshotFirm, query: FirmQuery): boolean {
   if (query.segmented && firm.segmented !== (query.segmented === 'true')) return false;
+  if (query.field && firm.field_group !== query.field && firm.field_sub !== query.field) return false;
   if (query.sector && firm.sector !== query.sector) return false;
   if (query.vertical && !firm.verticals.includes(query.vertical)) return false;
   if (query.business_model && firm.business_model !== query.business_model) return false;
@@ -96,15 +97,27 @@ function matchesFilters(firm: SnapshotFirm, query: FirmQuery): boolean {
  */
 async function searchSnapshot(query: FirmQuery): Promise<FirmListResponse> {
   const all = await loadIndex();
-  const scoped = query.category ? all.filter(({ firm }) => firm.category_id === query.category) : all;
+  const inCategory = query.category ? all.filter(({ firm }) => firm.category_id === query.category) : all;
+  const scope = query.roster ?? 'current';
+  const isDropped = ({ firm }: IndexedFirm) => firm.roster?.status === 'dropped';
   const term = (query.q ?? '').trim();
   const needle = term.toLowerCase();
 
   const hits: { entry: IndexedFirm; nameMatch: boolean }[] = [];
-  for (const entry of scoped) {
+  let total = 0;
+  let droppedMatches = 0;
+  for (const entry of inCategory) {
+    const dropped = isDropped(entry);
+    if (scope === 'dropped' && !dropped) continue;
+    const inScope = scope !== 'current' || !dropped;
+    if (inScope) total += 1;
     if (!matchesFilters(entry.firm, query)) continue;
     const nameMatch = needle !== '' && entry.nameKey.includes(needle);
     if (needle && !nameMatch && !entry.searchKey.includes(needle)) continue;
+    if (!inScope) {
+      droppedMatches += 1;
+      continue;
+    }
     hits.push({ entry, nameMatch });
   }
   // The index is in name order and sort is stable, so this only moves name
@@ -115,7 +128,7 @@ async function searchSnapshot(query: FirmQuery): Promise<FirmListResponse> {
     ...firm,
     snippet: snippet(firm.text, term),
   }));
-  return { firms, count: firms.length, total: scoped.length };
+  return { firms, count: firms.length, total, dropped_matches: droppedMatches };
 }
 
 /** Firm counts per category, plus `total`. */

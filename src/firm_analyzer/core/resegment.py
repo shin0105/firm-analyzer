@@ -10,7 +10,7 @@ no new Tavily searches, and one model call per firm.
 
 For each selected firm it writes segmentation.json and places the 세분류
 table in summary.md. With --relocate it also moves the folder to the category
-its sector maps to, so the dashboard's coarse buckets reflect the new
+its labels map to, so the dashboard's coarse buckets reflect the new
 classification.
 """
 
@@ -111,7 +111,7 @@ def main():
     parser.add_argument("--force", action="store_true",
                         help="Re-segment firms that already have segmentation.json")
     parser.add_argument("--relocate", action="store_true",
-                        help="Move each firm to the category its sector maps to")
+                        help="Move each firm to the category its labels map to")
     parser.add_argument("--dry-run", action="store_true",
                         help="List what would be segmented without calling a model")
     parser.add_argument("--provider", choices=PROVIDER_IDS, default=None,

@@ -76,5 +76,12 @@ if [ ! -f .vercel/project.json ]; then
 fi
 
 npx vercel pull --yes --environment=production
+# A Build Output folder left in frontend/ (from when the CLI was linked there)
+# is deployed in place of the new build.
+rm -rf frontend/.vercel/output
 npx vercel build --prod
+if ! cmp -s "$SNAPSHOT/data/firms.json" .vercel/output/static/data/firms.json; then
+  echo "Not deploying: the build in .vercel/output does not hold this snapshot." >&2
+  exit 1
+fi
 npx vercel deploy --prebuilt --prod

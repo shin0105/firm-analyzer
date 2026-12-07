@@ -182,7 +182,10 @@ def test_firm_row_shape(firms_client):
         "category_id": "ai_ml",
         "category": "AI/Machine Learning",
         "address": "서울",
+        "roster": {"status": "unlisted", "year": None, "kind": None, "seats": None, "successor": None},
         "segmented": True,
+        "field_group": "ai_ml",
+        "field_sub": "data_platform",
         "sector": "ict_software",
         "subsector": "data_ai_solution",
         "verticals": ["ai_ml", "genai_llm"],
@@ -249,6 +252,11 @@ def test_search_snippet_centres_on_the_match(monkeypatch, tmp_path):
         ("job_industry=mfg_semi_optics_lcd", ["베타반도체"]),
         ("job_industry=med_pharma_bio", []),
         ("job_industry=manufacturing_chem&category=ai_ml", []),
+        # The viewer's axis: an area or one of its sub-fields.
+        ("field=ai_ml", ["알파"]),
+        ("field=data_platform", ["알파"]),
+        ("field=semi_electronics", ["베타반도체"]),
+        ("field=medical_ai", []),
     ],
 )
 def test_firm_filters(firms_client, query, expected):
@@ -274,6 +282,9 @@ def test_total_counts_the_scanned_category(firms_client):
         ("job_industry=nope", "Unknown job_industry: nope"),
         ("job_industry=ict_software", "Unknown job_industry: ict_software"),  # a sector id
         ("segmented=maybe", "segmented must be true or false, not maybe"),
+        ("field=nope", "Unknown field: nope"),
+        ("field=ict_software", "Unknown field: ict_software"),  # a sector id
+        ("roster=2025", "roster must be one of current, dropped, all, not 2025"),
     ],
 )
 def test_firm_filters_reject_unknown_ids(firms_client, query, message):
@@ -291,6 +302,86 @@ def test_firm_detail_returns_summary_and_segmentation(firms_client):
     assert data["summary"].startswith("# 알파\n")
     assert "## 세분류 (Segmentation)" in data["summary"]
     assert data["segmentation"]["sector"] == "ict_software"
+
+
+@pytest.fixture
+def roster_client(monkeypatch, tmp_path):
+    """Results of two years: 알파 is on both lists, 베타 left, 감마 left under a new name."""
+    from firm_analyzer.core import roster
+
+    data = tmp_path / "home" / "data"
+    data.mkdir(parents=True)
+    (data / "2025_전문연구요원_인원배정.csv").write_text(
+        "업체명,소재지\n(주)알파,서울\n베타(주),서울\n감마 연구소,부산\n", encoding="utf-8")
+    (data / "2026_전문연구요원_인원배정.csv").write_text(
+        "업종구분,업체명,소재지,26년 배정인원\n중소기업,㈜ 알파,서울,3\n중견기업,뉴감마,부산,총괄배정\n", encoding="utf-8")
+    (data / "roster_successors.csv").write_text(
+        "이전_이름,현재_이름,관계,근거\n감마 연구소,뉴감마,사명 변경,x\n베타(주),없어진 이름,사명 변경,x\n", encoding="utf-8")
+    monkeypatch.setattr(roster, "BASE_DIR", tmp_path / "home")
+
+    root = tmp_path / "results"
+    write_firm(root, "general", "㈜ 알파", "예전 요약. 로봇.\n")
+    write_firm(root, "ai_ml", "(주)알파", "새로 조사한 요약. 로봇.\n", ALPHA)  # the same firm, with labels
+    write_firm(root, "general", "베타(주)", "로봇.\n")
+    write_firm(root, "general", "감마 연구소", "로봇.\n")
+    write_firm(root, "general", "뉴감마", "로봇.\n")
+    write_firm(root, "general", "명단에 없던 곳", "로봇.\n")
+    return make_client(monkeypatch, root)
+
+
+def test_firms_that_left_the_active_list_are_hidden_by_default(roster_client):
+    data = roster_client.get("/api/firms").get_json()
+    # One 알파, and the labelled folder wins over the one spelled as on the list.
+    assert [(f["name"], f["category_id"]) for f in data["firms"]] == [
+        ("(주)알파", "ai_ml"), ("뉴감마", "general"), ("명단에 없던 곳", "general"),
+    ]
+    assert (data["count"], data["total"], data["dropped_matches"]) == (3, 3, 2)
+    alpha = data["firms"][0]["roster"]
+    assert alpha == {"status": "listed", "year": 2026, "kind": "중소기업", "seats": "3", "successor": None}
+
+
+def test_dropped_firms_are_marked_and_point_to_their_successor(roster_client):
+    data = roster_client.get("/api/firms?roster=dropped").get_json()
+    rows = {f["name"]: f["roster"] for f in data["firms"]}
+    assert set(rows) == {"감마 연구소", "베타(주)"}
+    assert all((r["status"], r["year"]) == ("dropped", 2025) for r in rows.values())
+    assert rows["감마 연구소"]["successor"] == {
+        "name": "뉴감마", "relation": "사명 변경", "category_id": "general", "firm": "뉴감마",
+    }
+    assert rows["베타(주)"]["successor"] is None  # its new name is not on the active list
+    assert (data["count"], data["total"], data["dropped_matches"]) == (2, 2, 0)
+    assert len(names(roster_client.get("/api/firms?roster=all"))) == 5
+
+    detail = roster_client.get("/api/firms/general/감마 연구소").get_json()
+    assert detail["roster"] == rows["감마 연구소"]
+
+
+def test_search_says_when_only_dropped_firms_match(roster_client):
+    data = roster_client.get("/api/firms?q=베타").get_json()
+    assert (data["count"], data["dropped_matches"]) == (0, 1)
+
+
+def test_summary_and_csv_cover_the_active_list_only(roster_client):
+    data = roster_client.get("/api/results/summary").get_json()
+    assert (data["ai_ml"]["count"], data["general"]["count"], data["total"]) == (1, 2, 3)
+    assert data["overview"] == {
+        "segmented": 1,
+        "fields": {"data_platform": 1},
+        "job_industry": [{"group": "it_web_telecom", "sub": "it_solution_si", "count": 1}],
+        "roster": {"name": "2026_전문연구요원_인원배정.csv", "year": 2026, "rows": 2, "dropped": 2},
+    }
+    text = roster_client.get("/api/export.csv").data.decode("utf-8-sig")
+    assert len(text.strip().splitlines()) == 4
+    assert "베타(주)" not in text and "감마 연구소" not in text
+
+
+def test_static_site_keeps_dropped_firms_out_of_its_counts(roster_client, tmp_path):
+    from firm_analyzer.web import static_site
+
+    result = static_site.export_site(tmp_path / "site")
+    assert (result["firms"], result["dropped"]) == (5, 2)
+    summary = json.loads((tmp_path / "site" / "data" / "results-summary.json").read_text(encoding="utf-8"))
+    assert summary == roster_client.get("/api/results/summary").get_json()
 
 
 def test_firm_detail_without_segmentation(firms_client):

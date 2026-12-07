@@ -172,6 +172,67 @@ def test_legacy_category_mapping(taxonomy):
     assert seg.legacy_category({"sector": "chem_materials_energy"}, taxonomy, valid) == "general"
 
 
+# --- Viewer axis (fields) ---------------------------------------------------
+
+def test_fields_cover_every_subsector_once(taxonomy):
+    subsectors = {sub["id"] for sector in taxonomy["sectors"] for sub in sector["subsectors"]}
+    subs = [sub for group in taxonomy["fields"] for sub in group["subs"]]
+    defaults = [item for sub in subs for item in sub.get("subsectors") or []]
+    assert sorted(defaults) == sorted(subsectors)
+    assert len({sub["id"] for sub in subs}) == len(subs)
+    # A group id is a result folder, so it must be a category the sectors map to as well.
+    assert {g["id"] for g in taxonomy["fields"]} == {s["legacy_category"] for s in taxonomy["sectors"]}
+
+
+def test_default_field_agrees_with_the_sectors_category(taxonomy):
+    """Only a named field moves a firm out of its sector's folder."""
+    for sector in taxonomy["sectors"]:
+        for sub in sector["subsectors"]:
+            field = seg.default_field(sector["id"], sub["id"], taxonomy)
+            assert field["sub"] and field["group"] == sector["legacy_category"], sub["id"]
+
+
+def test_medical_ai_is_filed_under_ai(taxonomy):
+    record = seg.validate_segmentation(
+        {"sector": "bio_health", "subsector": "digital_health", "field": {"sub": "medical_ai"}}, taxonomy)
+    assert record["field"] == {"group": "ai_ml", "sub": "medical_ai"}
+    assert record["sector"] == "bio_health"
+    assert seg.legacy_category(record, taxonomy) == "ai_ml"
+    assert "AI·소프트웨어 (`ai_ml`) › 의료 AI (`medical_ai`)" in seg.segmentation_markdown(record, taxonomy)
+    assert seg.segmentation_columns(record)["field_sub"] == "medical_ai"
+    assert seg.validate_segmentation(record, taxonomy) == record
+
+
+@pytest.mark.parametrize("raw, expected", [
+    (None, {"group": "healthcare", "sub": "health_it"}),
+    ("medical_ai", {"group": "ai_ml", "sub": "medical_ai"}),
+    ({"group": "healthcare", "sub": "medical_ai"}, {"group": "ai_ml", "sub": "medical_ai"}),
+    ({"group": "healthcare", "sub": "없는 분야"}, {"group": "healthcare", "sub": "health_it"}),
+    ({"group": "ai_ml", "sub": None}, {"group": "ai_ml", "sub": None}),
+    ({"group": "healthcare", "sub": None}, {"group": "healthcare", "sub": None}),
+    ({"group": "healthcare"}, {"group": "healthcare", "sub": "health_it"}),
+    ({"group": "nope"}, {"group": "healthcare", "sub": "health_it"}),
+])
+def test_field_falls_back_to_the_subsector(taxonomy, raw, expected):
+    record = seg.validate_segmentation(
+        {"sector": "bio_health", "subsector": "digital_health", "field": raw}, taxonomy)
+    assert record["field"] == expected
+
+
+def test_digest_and_contract_include_fields(taxonomy):
+    digest = seg.taxonomy_digest(taxonomy)
+    assert "축 7" in digest and "medical_ai — 의료 AI" in digest
+    assert '"field": {"group"' in seg.output_contract(taxonomy)
+
+
+def test_taxonomy_without_fields_still_works(taxonomy):
+    older = {key: value for key, value in taxonomy.items() if key != "fields"}
+    record = seg.validate_segmentation({"sector": "bio_health", "field": {"sub": "medical_ai"}}, older)
+    assert "field" not in record
+    assert seg.legacy_category(record, older) == "healthcare"
+    assert "축 7" not in seg.taxonomy_digest(older)
+
+
 def test_legacy_category_respects_a_customised_category_list(taxonomy):
     """A config that dropped `general` must still get a directory that exists."""
     assert seg.legacy_category({"sector": "ict_software"}, taxonomy, {"finance"}) == "finance"

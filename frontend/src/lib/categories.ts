@@ -2,32 +2,26 @@ import type { CategorySummary } from './types';
 
 interface CategoryLook {
   label: string;
-  /** A colour token: the three specialised categories carry colour, 일반 stays gray. */
+  /** A colour token: the three specialised areas carry colour, the broad last one stays gray. */
   tone: string;
-  note?: string;
   order: number;
 }
 
 /**
- * How the coarse `config.yml` categories read in the UI. Ids not listed here
- * keep their config name and colour and sort before 일반.
+ * How the `config.yml` categories read in the UI; they are also the areas of
+ * `fields` in `taxonomy.yml`, under the same names. Ids not listed here keep
+ * their config name and colour and sort before the last area.
  */
 const LOOKS: Record<string, CategoryLook> = {
-  ai_ml: { label: 'AI·머신러닝', tone: 'var(--color-cat-ai)', order: 0 },
+  ai_ml: { label: 'AI·소프트웨어', tone: 'var(--color-cat-ai)', order: 0 },
   healthcare: { label: '바이오·헬스케어', tone: 'var(--color-cat-bio)', order: 1 },
-  finance: { label: '금융·퀀트', tone: 'var(--color-cat-fin)', order: 2 },
-  general: {
-    label: '일반',
-    tone: 'var(--color-cat-gen)',
-    note: '특정 분야로 묶이지 않은 업체',
-    order: 99,
-  },
+  finance: { label: '금융·핀테크', tone: 'var(--color-cat-fin)', order: 2 },
+  general: { label: '제조·산업·기타', tone: 'var(--color-cat-gen)', order: 99 },
 };
 
 export interface CategoryView extends CategorySummary {
   label: string;
   tone: string;
-  note?: string;
 }
 
 export function categoryLabel(id: string, fallback?: string): string {
@@ -38,7 +32,7 @@ export function categoryTone(id: string, fallback = 'var(--color-faint)'): strin
   return LOOKS[id]?.tone ?? fallback;
 }
 
-/** Categories with their UI label and colour, specialised ones first and 일반 last. */
+/** Categories with their UI label and colour, specialised ones first and the broad one last. */
 export function categoryViews(categories: CategorySummary[]): CategoryView[] {
   return categories
     .map((category, index) => ({
@@ -46,7 +40,6 @@ export function categoryViews(categories: CategorySummary[]): CategoryView[] {
         ...category,
         label: categoryLabel(category.id, category.name),
         tone: categoryTone(category.id, category.color),
-        note: LOOKS[category.id]?.note,
       },
       order: LOOKS[category.id]?.order ?? 50 + index,
     }))

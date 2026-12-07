@@ -1,6 +1,6 @@
 # Firm segmentation: the method
 
-How this project decides what a firm *is*, why it uses five axes instead of one
+How this project decides what a firm *is*, why it uses several axes instead of one
 category list, and the rules it uses to separate firms that look alike.
 
 - Labels and rules: [`taxonomy.yml`](../taxonomy.yml)
@@ -36,7 +36,7 @@ KSIC's 11th revision runs 21 sections → 77 divisions → 234 groups → 501 cl
 → 1,205 subclasses, and GICS runs 11 sectors → 25 industry groups → 74
 industries → 163 sub-industries.
 
-## The five axes
+## The axes
 
 | Axis | Cardinality | Answers |
 | --- | --- | --- |
@@ -45,8 +45,10 @@ industries → 163 sub-industries.
 | `business_model` | one label | How it earns revenue |
 | `value_chain` | one label | Where it sits between raw research and end user |
 | `profile` | three enums | Size tier, R&D intensity, likely research role |
+| `job_industry` | one label, two levels | Where the job site 사람인 would list it |
+| `field` | one label, two levels | Where the viewer shows it |
 
-10 sectors, 48 subsectors and 20 verticals — deliberately smaller than KSIC.
+10 sectors, 58 subsectors, 23 verticals and 35 sub-fields — deliberately smaller than KSIC.
 The list covers what actually appears in the 전문연구요원 배정 list, and every
 label has to be decidable from a handful of search results. A taxonomy that is
 too fine for the available evidence just moves the arbitrariness from the label
@@ -59,8 +61,25 @@ instead of a verdict: you can see *why*, and low confidence is a visible,
 filterable state rather than a silent one.
 
 The coarse `categories` in `config.yml` still exist and still decide the output
-directory; each sector maps onto one via `legacy_category` in `taxonomy.yml`, so
-existing paths and the dashboard keep working.
+directory, so existing paths and the dashboard keep working. The directory is the
+group of the firm's `field`; a record without one uses its sector's
+`legacy_category`.
+
+### `field`: what the viewer groups firms by
+
+The sector axis files a medical-AI firm under 바이오·헬스케어 and an NPU maker
+under 반도체. Both are right, and both hide the firm from someone looking for an
+AI position. `fields` (since taxonomy version 8) keeps the four broad areas, gives
+each one sub-fields, and puts a firm whose product is AI under AI whatever its
+sector: 의료 AI, AI 신약·바이오, AI 반도체, 로봇·자율주행 AI. The sector keeps its
+own answer.
+
+- `field_rules` say what counts as an AI product and settle the close calls. They
+  are injected into the prompt like the other rules.
+- A record that names no field gets the sub-field that lists its subsector under
+  `subsectors`, and otherwise only the group.
+- A record may set `"sub": null` when no sub-field fits. It is kept as it is.
+- The group ids must be the `categories` ids of `config.yml`.
 
 ## How firms that look alike get separated
 
@@ -145,6 +164,8 @@ loosely (소부장, 팹리스, 출연연).
   unique (a test enforces this) because they appear in flat CSV columns.
 - **New sector**: add it with a `legacy_category` so firms still get an output
   directory, plus `distinguish` rules for whatever it will be confused with.
+- **New sub-field**: add it under its group in `fields`. List subsectors under
+  `subsectors` only when every firm there belongs in it by default.
 - **New vertical**: add it to `verticals`. Raise `max_verticals` if three is too
   tight.
 - **New tie-break rule**: add to a sector's `distinguish` list (local) or to the
@@ -167,7 +188,7 @@ the same `validate_segmentation()`.
 - The `## 세분류` table goes between the summary.md header and its body. With
   `--force` the old table is replaced only if it matches the previous
   `segmentation.json` exactly; a hand-edited table is left alone and reported.
-- `--relocate` moves each folder to the sector's `legacy_category` and updates
+- `--relocate` moves each folder to the group of its `field` and updates
   the `**Category:**` line. It never overwrites an existing folder.
 - Per-firm failures are skipped and listed; a rate-limit or quota error stops
   the run. Re-running picks up where it stopped.

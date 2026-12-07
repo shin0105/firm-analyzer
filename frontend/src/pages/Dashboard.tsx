@@ -2,10 +2,11 @@ import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronRight, Download, Play, RotateCw } from 'lucide-react';
 import { STATIC_SITE } from '../lib/api';
-import { exportCsvUrl, getResultsSummary } from '../lib/data';
+import { exportCsvUrl, getResultsSummary, getTaxonomy } from '../lib/data';
 import { useAsync } from '../lib/useAsync';
-import { parseResultsSummary } from '../lib/types';
+import { parseResultsSummary, type ResultsOverview, type Taxonomy } from '../lib/types';
 import { categoryViews, type CategoryView } from '../lib/categories';
+import { subFields } from '../lib/fields';
 import { getRosterRegions, type RegionCount } from '../lib/roster';
 import { cx, formatCount, formatShare, niceAxis } from '../lib/format';
 import { EmptyState, ErrorState } from '../components/States';
@@ -16,11 +17,14 @@ const EXAMPLE_QUERIES = ['반도체', 'LLM', '신약', '자율주행', '로보�
 /** Regions shown as their own bar; the rest share one. */
 const REGION_ROWS = 7;
 
+/** 사람인 업종 shown as their own bar. */
+const JOB_ROWS = 10;
+
 function Skeleton({ className, width }: { className: string; width?: string }) {
   return <div className={cx('skeleton', className)} style={width ? { width } : undefined} aria-hidden="true" />;
 }
 
-/** One bar for the whole: the specialised categories next to how big 일반 is. */
+/** One bar for the whole: how the areas compare. */
 function ProportionBar({ categories, total }: { categories: CategoryView[]; total: number }) {
   const shown = categories.filter((category) => category.count > 0);
   return (
@@ -40,7 +44,16 @@ function ProportionBar({ categories, total }: { categories: CategoryView[]; tota
   );
 }
 
-function TotalCard({ categories, total }: { categories: CategoryView[]; total: number }) {
+function TotalCard({
+  categories,
+  total,
+  overview,
+}: {
+  categories: CategoryView[];
+  total: number;
+  overview: ResultsOverview | null;
+}) {
+  const roster = overview?.roster;
   return (
     <section
       aria-labelledby="total-heading"
@@ -48,13 +61,21 @@ function TotalCard({ categories, total }: { categories: CategoryView[]; total: n
     >
       <div>
         <h2 id="total-heading" className="text-sm font-medium text-ink-2">
-          AI가 요약한 업체
+          {roster?.year ? `${roster.year}년 명단에서 요약한 업체` : 'AI가 요약한 업체'}
         </h2>
         <p className="mt-0.5 text-[44px] leading-[1.1] font-extrabold tracking-[-0.035em] tabular-nums">
           {formatCount(total)}
           <span className="ml-1 text-[22px] font-bold tracking-normal text-ink-2">곳</span>
         </p>
-        <p className="caption mt-1.5">{categories.length}개 분야 · 공개 웹 검색 + AI 요약</p>
+        <p className="caption mt-1.5">
+          {roster ? `명단 ${formatCount(roster.rows)}곳 중` : `${categories.length}개 분야`}
+          {overview ? ` · 자세히 조사 ${formatCount(overview.segmented)}곳` : ' · 공개 웹 검색 + AI 요약'}
+        </p>
+        {Boolean(roster?.dropped) && (
+          <Link className="caption mt-1 inline-block underline underline-offset-2 hover:text-ink" to="/summary?roster=dropped">
+            {roster?.year} 명단에서 <s>빠진 업체</s> {formatCount(roster?.dropped ?? 0)}곳은 따로
+          </Link>
+        )}
       </div>
       <figure>
         <ProportionBar categories={categories} total={total} />
@@ -75,7 +96,19 @@ function TotalCard({ categories, total }: { categories: CategoryView[]; total: n
   );
 }
 
-function CategoryCard({ categories, total }: { categories: CategoryView[]; total: number }) {
+/** Every area with its sub-fields: the map of 업체 요약. */
+function FieldsCard({
+  categories,
+  total,
+  overview,
+  taxonomy,
+}: {
+  categories: CategoryView[];
+  total: number;
+  overview: ResultsOverview | null;
+  taxonomy: Taxonomy | null;
+}) {
+  const subs = useMemo(() => [...subFields(taxonomy).values()], [taxonomy]);
   return (
     <section aria-labelledby="category-heading" className="card">
       <div className="mb-1 flex items-baseline justify-between gap-3">
@@ -85,32 +118,113 @@ function CategoryCard({ categories, total }: { categories: CategoryView[]; total
         <span className="caption">누르면 목록으로</span>
       </div>
       <ul>
-        {categories.map((category) => (
-          <li key={category.id} className="border-t border-line first:border-t-0">
-            <Link
-              to={`/summary?category=${encodeURIComponent(category.id)}`}
-              className="group -mx-2 grid grid-cols-[0.625rem_minmax(0,1fr)_auto_3.25rem_1rem] items-center gap-3 rounded-xl px-2 py-3 hover:bg-canvas"
-            >
-              <span className="swatch" style={{ background: category.tone }} aria-hidden="true" />
-              <span className="min-w-0">
-                <span className="block text-[15px] font-medium">{category.label}</span>
-                {category.note && <span className="block text-xs text-meta">{category.note}</span>}
-              </span>
-              <span className="text-[15px] font-bold tabular-nums">
-                {formatCount(category.count)}
-                <span className="visually-hidden">곳</span>
-              </span>
-              <span className="text-right font-mono text-xs text-meta">{formatShare(category.count, total)}</span>
-              <ChevronRight
-                size={16}
-                strokeWidth={1.75}
-                className="text-faint group-hover:text-ink-2"
-                aria-hidden="true"
-              />
-            </Link>
-          </li>
-        ))}
+        {categories.map((category) => {
+          const areaPath = `/summary?category=${encodeURIComponent(category.id)}`;
+          const shown = subs.filter((sub) => sub.group === category.id && (overview?.fields[sub.id] ?? 0) > 0);
+          const labelled = shown.reduce((sum, sub) => sum + (overview?.fields[sub.id] ?? 0), 0);
+          return (
+            <li key={category.id} className="border-t border-line py-1.5 first:border-t-0">
+              <Link
+                to={areaPath}
+                className="group -mx-2 grid grid-cols-[0.625rem_minmax(0,1fr)_auto_3.25rem_1rem] items-center gap-3 rounded-xl px-2 py-2 hover:bg-canvas"
+              >
+                <span className="swatch" style={{ background: category.tone }} aria-hidden="true" />
+                <span className="min-w-0 text-[15px] font-bold">{category.label}</span>
+                <span className="text-[15px] font-bold tabular-nums">
+                  {formatCount(category.count)}
+                  <span className="visually-hidden">곳</span>
+                </span>
+                <span className="text-right font-mono text-xs text-meta">{formatShare(category.count, total)}</span>
+                <ChevronRight
+                  size={16}
+                  strokeWidth={1.75}
+                  className="text-faint group-hover:text-ink-2"
+                  aria-hidden="true"
+                />
+              </Link>
+              {shown.length > 0 && (
+                <ul className="mt-0.5 mb-2 flex flex-wrap gap-1.5 pl-[1.375rem]" aria-label={`${category.label} 세부 분야`}>
+                  {shown.map((sub) => (
+                    <li key={sub.id}>
+                      <Link
+                        to={`${areaPath}&field=${encodeURIComponent(sub.id)}`}
+                        className="chip chip-sub"
+                        title={sub.note}
+                      >
+                        {sub.name}
+                        <span className="chip-count">{formatCount(overview?.fields[sub.id] ?? 0)}</span>
+                      </Link>
+                    </li>
+                  ))}
+                  {category.count > labelled && (
+                    <li className="inline-flex h-[1.875rem] items-center px-1 text-[12.5px] text-meta">
+                      세부 분류 전 {formatCount(category.count - labelled)}
+                    </li>
+                  )}
+                </ul>
+              )}
+            </li>
+          );
+        })}
       </ul>
+    </section>
+  );
+}
+
+/** The same firms by where 사람인 would list them. */
+function JobIndustryCard({ overview, taxonomy }: { overview: ResultsOverview; taxonomy: Taxonomy }) {
+  const names = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const group of taxonomy.job_industry?.groups ?? []) {
+      map.set(group.id, group.name);
+      for (const sub of group.subs ?? []) map.set(sub.id, sub.name);
+    }
+    return map;
+  }, [taxonomy]);
+  const rows = overview.job_industry.filter((row) => row.group !== 'unknown');
+  const top = rows.slice(0, JOB_ROWS);
+  const rest = rows.slice(JOB_ROWS);
+  const max = Math.max(1, ...top.map((row) => row.count));
+  if (top.length === 0) return null;
+  return (
+    <section aria-labelledby="job-heading" className="card">
+      <div className="mb-3 flex items-baseline justify-between gap-3">
+        <h2 id="job-heading" className="section-title">
+          사람인 업종별
+        </h2>
+        <span className="caption whitespace-nowrap">자세히 조사한 {formatCount(overview.segmented)}곳</span>
+      </div>
+      <ul className="grid gap-0.5">
+        {top.map((row) => {
+          const id = row.sub ?? row.group;
+          return (
+            <li key={`${row.group}/${row.sub}`}>
+              <Link
+                to={`/summary?job_industry=${encodeURIComponent(id)}`}
+                className="group -mx-1.5 grid grid-cols-[minmax(0,1fr)_5.5rem_2.25rem] items-center gap-2.5 rounded-lg px-1.5 py-1 text-[13px] hover:bg-canvas"
+              >
+                <span className="min-w-0 truncate">
+                  {names.get(id) ?? id}
+                  {row.sub && <span className="ml-1.5 text-xs text-meta">{names.get(row.group) ?? row.group}</span>}
+                </span>
+                <span className="relative h-3">
+                  <span
+                    className="absolute inset-y-0 left-0 rounded-r-[3px] bg-ink-2 group-hover:bg-pen"
+                    style={{ width: `${(row.count / max) * 100}%` }}
+                  />
+                </span>
+                <span className="text-right font-mono text-xs tabular-nums">{formatCount(row.count)}</span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+      {rest.length > 0 && (
+        <p className="caption mt-2">
+          그 외 {rest.length}개 업종 {formatCount(rest.reduce((sum, row) => sum + row.count, 0))}곳은 업체 요약의 업종
+          필터에서 볼 수 있어요
+        </p>
+      )}
     </section>
   );
 }
@@ -240,15 +354,19 @@ function RegionCard() {
 
 export default function Dashboard() {
   const summary = useAsync(async () => parseResultsSummary(await getResultsSummary()));
+  const taxonomy = useAsync(getTaxonomy);
   const categories = useMemo(() => categoryViews(summary.data?.categories ?? []), [summary.data]);
   const total = summary.data?.total ?? 0;
+  const overview = summary.data?.overview ?? null;
 
   return (
     <div className="grid gap-4">
       <div className="header-row mb-1">
         <div className="page-header">
           <h1 className="page-title">개요</h1>
-          <p className="page-subtitle">AI가 요약한 업체와 병무청 인원배정 명단을 한눈에 봐요</p>
+          <p className="page-subtitle">
+            {overview?.roster?.year ? `${overview.roster.year}년 ` : ''}전문연구요원 인원배정 명단에 있는 업체를 분야별로 한눈에 봐요
+          </p>
         </div>
         <div className="button-row">
           {/* Every firm with its summary fields: rebuilt by Flask, or the snapshot's copy. */}
@@ -302,16 +420,21 @@ export default function Dashboard() {
         </div>
       )}
 
-      {summary.status === 'success' && categories.length > 0 && <TotalCard categories={categories} total={total} />}
+      {summary.status === 'success' && categories.length > 0 && (
+        <TotalCard categories={categories} total={total} overview={overview} />
+      )}
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.12fr)_minmax(0,1fr)] lg:items-start">
         <div className="grid gap-4">
           {summary.status === 'success' && categories.length > 0 && (
-            <CategoryCard categories={categories} total={total} />
+            <FieldsCard categories={categories} total={total} overview={overview} taxonomy={taxonomy.data} />
           )}
           <ExamplesCard />
         </div>
-        <RegionCard />
+        <div className="grid gap-4">
+          {overview && taxonomy.data && <JobIndustryCard overview={overview} taxonomy={taxonomy.data} />}
+          <RegionCard />
+        </div>
       </div>
     </div>
   );

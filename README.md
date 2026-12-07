@@ -63,9 +63,9 @@ from this repository and hosted on Vercel. Nothing to install, no sign-in.
 
 | Page | What you can do |
 |------|-----------------|
-| **개요** (`/`) | See how the summarized firms split across categories and how the 인원배정 list spreads across the regional 병무청 offices. Each row opens that category or region. **CSV 내려받기** downloads every summarized firm as one CSV. |
+| **개요** (`/`) | See how the summarized firms on the newest list split across areas, sub-fields (의료 AI, 비전 AI, 정보보안 …) and 사람인 업종, and how the 인원배정 list spreads across the regional 병무청 offices. Each row opens that group or region. **CSV 내려받기** downloads those firms as one CSV. |
 | **배정 지도** (`/firms`) | Browse the whole 인원배정 list on a map, filter by region, or search by name or address. Positions are estimated from addresses, so they are approximate. |
-| **업체 요약** (`/summary`) | Search firm names and summary text (press `/` on any page), narrow by category, industry sector or technology vertical, then open a firm to read its summary and the sources it was built from. Search terms are highlighted in the list and the summary. **지도에서 보기** opens the firm on the map. |
+| **업체 요약** (`/summary`) | Search firm names and summary text (press `/` on any page), narrow by area, sub-field, 사람인 업종 or technology vertical, then open a firm to read its summary and the sources it was built from. Search terms are highlighted in the list and the summary. **지도에서 보기** opens the firm on the map. Firms that were only on an earlier list are left out; the **빠진 업체** link shows them, struck through. |
 | **이용 안내** (`/about`) | What the AI-written content is, its limits, and how to ask for a correction. |
 
 Searches are kept in the URL, so you can bookmark or share them, e.g.
@@ -99,8 +99,9 @@ flowchart TD
   are new and which dropped off, and switches the pipeline to the new list.
 - **Choose your AI.** OpenAI, Claude, Gemini or GitHub Models. You only need a
   key for the one you use.
-- **Multi-axis segmentation.** Sector, technology verticals, business model,
-  value-chain position and organisation profile, each with a confidence level
+- **Multi-axis segmentation.** Area and sub-field, 사람인 업종, sector,
+  technology verticals, business model, value-chain position and organisation
+  profile, each with a confidence level
   and an evidence sentence. The taxonomy is plain data in
   [`taxonomy.yml`](taxonomy.yml), explained in
   [docs/segmentation.md](docs/segmentation.md).
@@ -255,6 +256,8 @@ The active list is `data.roster` in `config.yml`. When it is unset, the newest
 `<year>_전문연구요원_인원배정.csv` in `data/` is used. Firms are matched across
 years by name, ignoring legal-form markers such as (주)/㈜/주식회사 and spacing,
 so a firm whose lab was renamed shows up as one removal and one addition.
+`data/roster_successors.csv` links the old name to the new one where that is
+known, and the viewer shows the link on the old entry.
 
 To refresh the map for the new list, regenerate its data with
 `uv run --env-file .env firm-geocode`. The `--env-file` matters: the command
@@ -351,9 +354,9 @@ checkout. More detail per engine: [docs/ENGINES_GUIDE.md](docs/ENGINES_GUIDE.md)
 | `/api/rosters/compare` | GET | `?base=&target=`: firms added, removed and kept |
 | `/api/rosters/compare.csv` | GET | Same, one side (`part=added\|removed`) as CSV |
 | `/api/rosters/<name>/download` | GET | Download a list |
-| `/api/results/summary` | GET | Firm counts per category |
+| `/api/results/summary` | GET | Firm counts per category, sub-field and 사람인 업종, for firms on the active list |
 | `/api/results/<category_id>` | GET | Firms in a category with full summaries |
-| `/api/firms` | GET | Search across categories: `q`, `category`, `sector`, `vertical`, `business_model`, `confidence`, `segmented` |
+| `/api/firms` | GET | Search across categories: `q`, `category`, `field`, `sector`, `vertical`, `business_model`, `job_industry`, `confidence`, `segmented`, and `roster` (`current` by default, `dropped` or `all`) |
 | `/api/firms/<category_id>/<firm_name>` | GET | One firm's `summary.md` and segmentation |
 | `/api/taxonomy` | GET | The segmentation taxonomy |
 | `/api/export.csv` | GET | Every firm as one CSV, each row labelled AI-generated |
@@ -392,7 +395,7 @@ server memory and stop when the server exits.
 |-------|--------|
 | [Deploying to Vercel](docs/VERCEL_DEPLOY.md) · [한국어](docs/VERCEL_DEPLOY.ko.md) | Publishing the read-only viewer |
 | [Engines guide](docs/ENGINES_GUIDE.md) | Every CLI engine, in English and Korean |
-| [Segmentation method](docs/segmentation.md) | The five classification axes and how firms are told apart |
+| [Segmentation method](docs/segmentation.md) | The classification axes and how firms are told apart |
 | [Firm data format](docs/FIRM_DATA_FORMAT.md) | Using your own CSV of firms |
 | [Geocoding](docs/GEOCODING.md) · [Kakao Maps setup](docs/KOREAN_MAPS_SETUP.md) | Map coordinates and the Kakao keys |
 | [Supabase](docs/SUPABASE_SETUP.md) | Syncing results to a database |

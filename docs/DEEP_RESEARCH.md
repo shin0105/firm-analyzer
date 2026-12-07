@@ -20,7 +20,7 @@ is under [Version history](#version-history).
 | Searches | 1 Tavily query, 5 results | 사람인 company card + official site + 2–4 targeted searches |
 | Reads pages | No (search snippets only) | Yes: the firm's own site and the pages it cites |
 | Identity check | None | Name + roster address + business, recorded as an identity level that caps label confidence; unnamed rows are compared with the previous year's roster |
-| Categories | 5-axis taxonomy | 5-axis taxonomy **+ 사람인 업종** (`job_industry`) |
+| Categories | Every axis of `taxonomy.yml`, from five search results | The same axes, from the pages read, with the firm's 사람인 card as evidence |
 | Provenance | none | `researched_at`, method version, every query and URL with access time |
 
 ## Inputs
@@ -106,8 +106,9 @@ is under [Version history](#version-history).
    (`rental_leasing`), and tie-breaks met in the non-AI firms. Version 7
    added a therapy modality and drug delivery vertical, treatment devices
    and animal drugs under existing subsectors, and rules for firms with
-   several businesses. The full list is in the history at the top of
-   `taxonomy.yml`.
+   several businesses. Version 8 added the `field` axis, which decides where the
+   viewer shows the firm: follow `field_rules`. The full list is in the history at
+   the top of `taxonomy.yml`.
 8. **Write and validate.** Write the files below. `segmentation.json` must be
    unchanged by `validate_segmentation`, which means every id comes from the taxonomy,
    and its `taxonomy_version` must be the current `version` of `taxonomy.yml`.
@@ -139,11 +140,11 @@ firm_results_deep/
     labs/<lab>.md                  universities only
 ```
 
-`<legacy_category>` follows the sector's `legacy_category` in `taxonomy.yml`, the
-same rule the pipeline uses, so the viewer and the export can read the folder.
-Every ICT·소프트웨어 firm lands in `ai_ml`, AI or not, so `config.yml` names that
-folder "AI/Software". The AI firms are the `data_ai_solution` subsector or carry an
-AI vertical.
+`<legacy_category>` is the group of the firm's `field`, the same rule the pipeline
+uses, so the viewer and the export can read the folder. Software firms land in
+`ai_ml`, AI or not, so `config.yml` names that folder "AI/Software". So do firms
+whose product is AI in another sector, such as medical AI. The sub-field tells
+them apart.
 
 ### `summary.md`
 
@@ -155,7 +156,7 @@ The header lines are the ones `results.parse_summary_header` reads:
 **Address:** <roster 소재지>
 **Category:** <legacy category name>
 **Researched:** 2026-11-14 23:50 KST
-**Method:** deep-research-v2 (Claude Code, in-session), taxonomy v7
+**Method:** deep-research-v2 (Claude Code, in-session), taxonomy v8
 **Relabelled:** 2026-11-17 21:29 KST (taxonomy v5)     (only after a review changed a label)
 **Official Webpage:** [url](url)
 
@@ -198,7 +199,7 @@ keeps:
   "researched_at": "2026-11-14T23:50:12+09:00",
   "completed_at": "2026-11-15T00:05:40+09:00",
   "method_version": "deep-research-v2",
-  "taxonomy_version": "7",
+  "taxonomy_version": "8",
   "model": "claude-opus-5-5",
   "operator": "claude-code-session",
   "roster": {"year": 2026, "업종구분": "중소기업", "소재지": "…"},
@@ -214,7 +215,7 @@ keeps:
   "disambiguation": "how name and address were matched",
   "gaps": ["what could not be verified"],
   "reviews": [
-    {"reviewed_at": "…", "operator": "claude-code-session", "taxonomy_version": "7",
+    {"reviewed_at": "…", "operator": "claude-code-session", "taxonomy_version": "8",
      "changed": ["business_model"], "note": "what was checked and why"}
   ]
 }
@@ -237,7 +238,7 @@ python3 scripts/deep_research_log.py saramin DIR --url URL --field 설립일=…
 python3 scripts/deep_research_log.py step    DIR --action search --target "query" --found "…"
 python3 scripts/deep_research_log.py step    DIR --action read --target SCRIPT_URL --cite PAGE_URL --found "…"
 python3 scripts/deep_research_log.py finish  DIR --identity medium --disambiguation "…" --gap "…"
-python3 scripts/deep_research_log.py review  DIR --taxonomy-version 7 [--changed business_model]... --note "…"
+python3 scripts/deep_research_log.py review  DIR --taxonomy-version 8 [--changed business_model]... --note "…"
 python3 scripts/deep_research_log.py withdraw DIR --match URL_PART --reason "…"
 python3 scripts/deep_research_log.py run-log firm_results_deep   # rebuild RUN_LOG.md
 uv run python scripts/deep_research_render.py DIR --webpage URL [--webpage-confidence low]
@@ -400,6 +401,18 @@ those batches recorded, again without changing the protocol. Version 7 added:
   also sold to civil buyers, and job training.
 
 All 334 records were reviewed against it.
+
+Taxonomy version 8 (2026-12-08) added one axis, `field`, again without changing
+the protocol. It decides where the viewer shows a firm. The four broad areas stay,
+each with sub-fields, and a firm whose product is AI sits under AI whatever its
+sector. No other label changed. All 364 records got a field, and 63 moved to
+another folder with it: 34 from healthcare and 27 from general to `ai_ml`, and 2
+from general to finance.
+
+The same day, random samples of finished profiles (18 firms, 108 claims) were
+checked against their sources: 99 claims held, 2 were wrong, 4 had no support in
+the cited page and 3 pages could not be reached. The wrong and unsupported claims
+were corrected, along with about 25 other profiles that were thin or out of date.
 
 ### `deep-research-v1` (2026-11-14)
 

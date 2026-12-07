@@ -50,7 +50,7 @@
   --color-warn: #9a5800;
   --color-warn-tint: #fff4d6;
 
-  /* Categories: three specialised ones carry colour, 일반 stays gray. */
+  /* Areas: three specialised ones carry colour, the broad last one stays gray. */
   --color-cat-ai: var(--color-pen);
   --color-cat-bio: #12a594;
   --color-cat-fin: #f76b15;
@@ -454,6 +454,32 @@
     color: var(--color-faint);
   }
 
+  /* Sub-fields, one step lighter than the areas above them. */
+  .chip-sub {
+    height: 1.875rem;
+    padding: 0 0.6875rem;
+    border: 1px solid var(--color-line);
+    background: var(--color-card);
+  }
+
+  .chip-sub[aria-pressed='true'] {
+    border-color: var(--color-pen);
+    background: var(--color-pen-tint);
+    color: var(--color-pen);
+    font-weight: 700;
+  }
+
+  .chip-sub[aria-pressed='true'] .chip-count {
+    color: var(--color-pen);
+  }
+
+  /* A firm that has left the active 인원배정 list. */
+  .name-dropped {
+    color: var(--color-meta);
+    text-decoration: line-through;
+    text-decoration-thickness: 1.5px;
+  }
+
   .pill {
     display: inline-flex;
     align-items: center;
@@ -466,6 +492,12 @@
     font-weight: 500;
     line-height: 1.5;
     white-space: nowrap;
+  }
+
+  .pill-dropped {
+    background: var(--color-warn-tint);
+    color: var(--color-warn);
+    font-weight: 700;
   }
 
   /* A category's colour, as a small square: no letter icons. */
