@@ -10,6 +10,8 @@ config.json
 # Pipeline output. Generated per user, and contains scraped web pages and
 # AI-written text about real companies, so it is never published.
 firm_results/
+# Deep-research pilot output (docs/DEEP_RESEARCH.md); same reason.
+firm_results_deep/
 data/filtered_firms.csv
 data/geocode_cache.json
 data/archive/

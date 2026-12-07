@@ -46,6 +46,8 @@ interface Names {
   verticals: Map<string, string>;
   businessModels: Map<string, string>;
   valueChain: Map<string, string>;
+  /** 사람인 업종 groups and subs share one map: the filter accepts either id. */
+  jobIndustry: Map<string, string>;
 }
 
 function buildNames(taxonomy: Taxonomy | null): Names {
@@ -54,12 +56,18 @@ function buildNames(taxonomy: Taxonomy | null): Names {
   for (const sector of taxonomy?.sectors ?? []) {
     for (const sub of sector.subsectors ?? []) subsectors.set(sub.id, sub.name);
   }
+  const jobIndustry = new Map<string, string>();
+  for (const group of taxonomy?.job_industry?.groups ?? []) {
+    jobIndustry.set(group.id, group.name);
+    for (const sub of group.subs ?? []) jobIndustry.set(sub.id, sub.name);
+  }
   return {
     sectors: byId(taxonomy?.sectors),
     subsectors,
     verticals: byId(taxonomy?.verticals),
     businessModels: byId(taxonomy?.business_models),
     valueChain: byId(taxonomy?.value_chain),
+    jobIndustry,
   };
 }
 
@@ -68,6 +76,13 @@ function sectorLine(names: Names, sector: string | null, subsector: string | nul
   if (!sector) return '';
   const main = names.sectors.get(sector) ?? sector;
   return subsector ? `${main} › ${names.subsectors.get(subsector) ?? subsector}` : main;
+}
+
+/** Where a job seeker would find the firm on 사람인: "IT·웹·통신 › 솔루션·SI·ERP·CRM". */
+function jobLine(names: Names, group: string | null | undefined, sub: string | null | undefined): string {
+  if (!group || group === 'unknown') return '';
+  const main = names.jobIndustry.get(group) ?? group;
+  return sub ? `${main} › ${names.jobIndustry.get(sub) ?? sub}` : main;
 }
 
 function countBy(firms: FirmListItem[], keys: (firm: FirmListItem) => (string | null)[]): Map<string, number> {
@@ -157,6 +172,8 @@ function FirmDetailView({
 
   const facts: { label: string; value: ReactNode }[] = [];
   if (seg) {
+    const job = jobLine(names, seg.job_industry?.group, seg.job_industry?.sub);
+    if (job) facts.push({ label: '사람인 업종', value: job });
     facts.push({ label: '섹터', value: sectorLine(names, seg.sector, seg.subsector) });
     const verticals = seg.verticals.filter((id) => id !== 'none');
     if (verticals.length) {
@@ -194,6 +211,19 @@ function FirmDetailView({
             fact.value
           )}
           {fact.note && <span className="ml-2 text-xs text-meta">{fact.note}</span>}
+        </>
+      ),
+    });
+  }
+  // When and how the summary was researched; older summaries never recorded it.
+  if (data?.researched_at) {
+    facts.push({
+      label: '조사',
+      value: (
+        <>
+          {data.researched_at}
+          {data.research_method && <span className="ml-2 text-xs text-meta">{data.research_method}</span>}
+          {data.relabelled_at && <span className="ml-2 text-xs text-meta">재분류 {data.relabelled_at}</span>}
         </>
       ),
     });
@@ -279,6 +309,7 @@ export default function SummaryViewer() {
   const qParam = searchParams.get('q') ?? '';
   const sectorParam = searchParams.get('sector') ?? '';
   const verticalParam = searchParams.get('vertical') ?? '';
+  const jobParam = searchParams.get('job_industry') ?? '';
   const segmentedOnly = searchParams.get('segmented') === 'true';
 
   const updateParams = useCallback(
@@ -332,6 +363,11 @@ export default function SummaryViewer() {
     [taxonomy.data],
   );
   const names = useMemo(() => buildNames(taxonomy.data), [taxonomy.data]);
+  // "unknown" is a fallback, not something to browse by.
+  const jobGroups = useMemo(
+    () => (taxonomy.data?.job_industry?.groups ?? []).filter((g) => g.id !== 'unknown'),
+    [taxonomy.data],
+  );
 
   // A stale bookmark can name an id that no longer exists; once the valid ids
   // are known, such a value is treated as unset.
@@ -342,8 +378,9 @@ export default function SummaryViewer() {
       ? verticalParam
       : ''
     : verticalParam;
+  const jobIndustry = taxonomy.data ? (names.jobIndustry.has(jobParam) ? jobParam : '') : jobParam;
   const searchTerm = qParam.trim();
-  const filtering = Boolean(searchTerm || sector || vertical || segmentedOnly);
+  const filtering = Boolean(searchTerm || sector || vertical || jobIndustry || segmentedOnly);
 
   // Only the search term goes to the server. Category and segmentation are
   // narrowed here, so every chip and option can say how many firms it leaves.
@@ -363,19 +400,28 @@ export default function SummaryViewer() {
   const keepCategory = (f: FirmListItem) => !category || f.category_id === category;
   const keepSector = (f: FirmListItem) => !sector || f.sector === sector;
   const keepVertical = (f: FirmListItem) => !vertical || f.verticals.includes(vertical);
+  // A 대분류 id matches every 중분류 under it.
+  const keepJob = (f: FirmListItem) =>
+    !jobIndustry || f.job_industry_group === jobIndustry || f.job_industry_sub === jobIndustry;
 
-  const visible = all.filter((f) => keepSegmented(f) && keepCategory(f) && keepSector(f) && keepVertical(f));
+  const visible = all.filter(
+    (f) => keepSegmented(f) && keepCategory(f) && keepSector(f) && keepVertical(f) && keepJob(f),
+  );
   const categoryCounts = countBy(
-    all.filter((f) => keepSegmented(f) && keepSector(f) && keepVertical(f)),
+    all.filter((f) => keepSegmented(f) && keepSector(f) && keepVertical(f) && keepJob(f)),
     (f) => [f.category_id],
   );
   const sectorCounts = countBy(
-    all.filter((f) => keepSegmented(f) && keepCategory(f) && keepVertical(f)),
+    all.filter((f) => keepSegmented(f) && keepCategory(f) && keepVertical(f) && keepJob(f)),
     (f) => [f.sector],
   );
   const verticalCounts = countBy(
-    all.filter((f) => keepSegmented(f) && keepCategory(f) && keepSector(f)),
+    all.filter((f) => keepSegmented(f) && keepCategory(f) && keepSector(f) && keepJob(f)),
     (f) => f.verticals,
+  );
+  const jobCounts = countBy(
+    all.filter((f) => keepSegmented(f) && keepCategory(f) && keepSector(f) && keepVertical(f)),
+    (f) => [f.job_industry_group, f.job_industry_sub],
   );
   // Before the first result arrives, the chips show the category totals.
   const chipCount = (id: string | null) =>
@@ -388,7 +434,8 @@ export default function SummaryViewer() {
         : (summary.data?.total ?? 0);
   // Sector and vertical filters only help once some firms are segmented.
   const showSegmentFilters =
-    taxonomy.status === 'success' && (all.some((f) => f.segmented) || Boolean(sector || vertical || segmentedOnly));
+    taxonomy.status === 'success' &&
+    (all.some((f) => f.segmented) || Boolean(sector || vertical || jobIndustry || segmentedOnly));
 
   const [selected, setSelected] = useState<Selection | null>(null);
   // Full summaries are fetched one at a time, only for the firm being read.
@@ -401,12 +448,12 @@ export default function SummaryViewer() {
 
   const resetFilters = () => {
     setDraft('');
-    updateParams({ q: '', sector: '', vertical: '', segmented: '', category: '' });
+    updateParams({ q: '', sector: '', vertical: '', job_industry: '', segmented: '', category: '' });
   };
 
   const runExample = (query: string) => {
     setDraft(query);
-    updateParams({ q: query, sector: '', vertical: '', segmented: '', category: '' });
+    updateParams({ q: query, sector: '', vertical: '', job_industry: '', segmented: '', category: '' });
   };
 
   const statusText = !base
@@ -516,6 +563,41 @@ export default function SummaryViewer() {
 
             {showSegmentFilters && (
               <div role="group" aria-label="세분류 필터" className="flex flex-wrap items-center gap-1.5">
+                {jobGroups.length > 0 && (
+                  <>
+                    <label className="visually-hidden" htmlFor="filter-job-industry">
+                      사람인 업종
+                    </label>
+                    <select
+                      id="filter-job-industry"
+                      className="select-chip"
+                      data-active={Boolean(jobIndustry)}
+                      value={jobIndustry}
+                      onChange={(event) => updateParams({ job_industry: event.target.value })}
+                    >
+                      <option value="">사람인 업종 전체</option>
+                      {jobGroups.map((group) => {
+                        const groupCount = jobCounts.get(group.id) ?? 0;
+                        return (
+                          <optgroup key={group.id} label={group.name}>
+                            <option value={group.id} disabled={groupCount === 0 && group.id !== jobIndustry}>
+                              {group.name} 전체 ({groupCount})
+                            </option>
+                            {(group.subs ?? []).map((sub) => {
+                              const count = jobCounts.get(sub.id) ?? 0;
+                              return (
+                                <option key={sub.id} value={sub.id} disabled={count === 0 && sub.id !== jobIndustry}>
+                                  {sub.name} ({count})
+                                </option>
+                              );
+                            })}
+                          </optgroup>
+                        );
+                      })}
+                    </select>
+                  </>
+                )}
+
                 <label className="visually-hidden" htmlFor="filter-sector">
                   산업 섹터
                 </label>
@@ -569,7 +651,9 @@ export default function SummaryViewer() {
               </div>
             )}
             {taxonomy.status === 'error' && (
-              <p className="text-[13px] text-meta">세분류 목록을 불러오지 못해 섹터·버티컬 필터를 쓸 수 없어요.</p>
+              <p className="text-[13px] text-meta">
+                세분류 목록을 불러오지 못해 사람인 업종·섹터·버티컬 필터를 쓸 수 없어요.
+              </p>
             )}
 
             <div className="flex min-h-5 items-center gap-2" aria-live="polite">
@@ -616,9 +700,11 @@ export default function SummaryViewer() {
               <ul aria-label="검색 결과" aria-busy={refreshing} className="grid gap-0.5">
                 {visible.map((firm) => {
                   const current = selected?.categoryId === firm.category_id && selected?.name === firm.name;
+                  const jobSub = firm.job_industry_sub ? names.jobIndustry.get(firm.job_industry_sub) : undefined;
                   const meta = [
                     !category && categoryLabel(firm.category_id, firm.category),
                     sectorLine(names, firm.sector, firm.subsector),
+                    jobSub && `사람인 ${jobSub}`,
                     shortPlace(firm.address),
                   ]
                     .filter(Boolean)

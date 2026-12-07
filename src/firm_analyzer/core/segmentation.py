@@ -96,13 +96,40 @@ def profile_ids(taxonomy: dict, field: str) -> list[str]:
     return _ids(taxonomy["profile"].get(field) or [])
 
 
+def job_industry_groups(taxonomy: dict) -> list[dict]:
+    """사람인 업종 groups, or [] when the taxonomy has no job_industry axis."""
+    block = taxonomy.get("job_industry")
+    groups = block.get("groups") if isinstance(block, dict) else None
+    return [g for g in groups or [] if isinstance(g, dict) and g.get("id")]
+
+
+def has_job_industry(taxonomy: dict) -> bool:
+    return bool(job_industry_groups(taxonomy))
+
+
+def job_industry_group_ids(taxonomy: dict) -> list[str]:
+    return _ids(job_industry_groups(taxonomy))
+
+
+def job_industry_sub_ids(taxonomy: dict, group_id: str) -> list[str]:
+    for group in job_industry_groups(taxonomy):
+        if group["id"] == group_id:
+            return _ids(group.get("subs") or [])
+    return []
+
+
 def labels(taxonomy: dict) -> dict[str, dict[str, str]]:
     """Every axis's id -> Korean label, for rendering."""
     sector_labels = _label_map(taxonomy["sectors"])
     subsector_labels: dict[str, str] = {}
     for sector in taxonomy["sectors"]:
         subsector_labels.update(_label_map(sector.get("subsectors") or []))
+    job_sub_labels: dict[str, str] = {}
+    for group in job_industry_groups(taxonomy):
+        job_sub_labels.update(_label_map(group.get("subs") or []))
     return {
+        "job_industry_group": _label_map(job_industry_groups(taxonomy)),
+        "job_industry_sub": job_sub_labels,
         "sector": sector_labels,
         "subsector": subsector_labels,
         "vertical": _label_map(taxonomy["verticals"]),
@@ -173,6 +200,20 @@ def taxonomy_digest(taxonomy: dict) -> str:
         )
         lines.append(f"- {field}: {rendered}")
 
+    if has_job_industry(taxonomy):
+        lines.append("")
+        lines.append("## 축 6. 사람인 업종 (대분류 하나 + 그 아래 중분류 하나)")
+        for group in job_industry_groups(taxonomy):
+            subs = ", ".join(
+                f"{sub['id']}({sub.get('name', '')})"
+                for sub in group.get("subs") or [] if sub.get("id")
+            )
+            lines.append(
+                f"- {group['id']} — {group.get('name', '')}" + (f": {subs}" if subs else "")
+            )
+        for rule in taxonomy.get("job_industry_rules") or []:
+            lines.append(f"· {rule}")
+
     lines.append("")
     lines.append("## 공통 판단 규칙")
     for rule in taxonomy.get("rules") or []:
@@ -184,10 +225,18 @@ def taxonomy_digest(taxonomy: dict) -> str:
 def output_contract(taxonomy: dict, language: str = "Korean") -> str:
     """The JSON shape the model must return for the segmentation block."""
     max_verticals = taxonomy.get("max_verticals", 3)
+    job_fields = job_conf = job_evidence = ""
+    if has_job_industry(taxonomy):
+        job_fields = (
+            '\n  "job_industry": {"group": "축6 대분류 id", "sub": "그 대분류의 중분류 id (모르면 null)"},'
+            '\n  "registered_industry": "사업자 등록 업종명(확인된 경우), 없으면 null",'
+        )
+        job_conf = '\n    "job_industry": "high|medium|low",'
+        job_evidence = f',\n    "job_industry": "{language} 한 문장 근거"'
     return f"""
 "segmentation" 객체는 정확히 다음 구조를 따릅니다.
 
-{{
+{{{job_fields}
   "sector": "축1의 섹터 id",
   "subsector": "선택한 섹터에 속한 세부섹터 id (모르면 null)",
   "verticals": ["축2의 id", "최대 {max_verticals}개"],
@@ -198,7 +247,7 @@ def output_contract(taxonomy: dict, language: str = "Korean") -> str:
     "rnd_intensity": "id",
     "research_role": "id"
   }},
-  "confidence": {{
+  "confidence": {{{job_conf}
     "sector": "high|medium|low",
     "verticals": "high|medium|low",
     "business_model": "high|medium|low",
@@ -208,7 +257,7 @@ def output_contract(taxonomy: dict, language: str = "Korean") -> str:
   "evidence": {{
     "sector": "{language} 한 문장 근거 (가능하면 출처 URL 포함)",
     "business_model": "{language} 한 문장 근거",
-    "verticals": "{language} 한 문장 근거"
+    "verticals": "{language} 한 문장 근거"{job_evidence}
   }},
   "signals": ["분류 근거가 된 핵심 키워드 3~8개"]
 }}
@@ -305,15 +354,16 @@ def validate_segmentation(raw: Any, taxonomy: dict) -> dict:
             verticals.append(coerced)
     verticals = verticals[: int(taxonomy.get("max_verticals", 3))]
 
+    axes = ["sector", "verticals", "business_model", "value_chain", "profile"]
+    if has_job_industry(taxonomy):
+        axes.insert(0, "job_industry")
     levels = taxonomy.get("confidence_levels") or ["high", "medium", "low"]
     raw_confidence = data.get("confidence")
     if isinstance(raw_confidence, str):
-        raw_confidence = {axis: raw_confidence for axis in
-                          ("sector", "verticals", "business_model", "value_chain", "profile")}
-    confidence = {
-        axis: _coerce((raw_confidence or {}).get(axis), levels, "low")
-        for axis in ("sector", "verticals", "business_model", "value_chain", "profile")
-    }
+        raw_confidence = {axis: raw_confidence for axis in axes}
+    if not isinstance(raw_confidence, dict):
+        raw_confidence = {}
+    confidence = {axis: _coerce(raw_confidence.get(axis), levels, "low") for axis in axes}
 
     raw_evidence = data.get("evidence")
     if isinstance(raw_evidence, str):
@@ -334,7 +384,11 @@ def validate_segmentation(raw: Any, taxonomy: dict) -> dict:
 
     raw_profile = data.get("profile") if isinstance(data.get("profile"), dict) else {}
 
-    return {
+    result: dict = {}
+    if has_job_industry(taxonomy):
+        result["job_industry"] = _validate_job_industry(data.get("job_industry"), taxonomy)
+
+    result.update({
         "sector": sector,
         "subsector": subsector or None,
         "verticals": verticals,
@@ -351,7 +405,44 @@ def validate_segmentation(raw: Any, taxonomy: dict) -> dict:
         "confidence": confidence,
         "evidence": evidence,
         "signals": signals,
-    }
+    })
+
+    # Free-text facts and provenance pass through when present, so a record
+    # keeps its registered 업종 and the date and method it was researched with.
+    for key in TEXT_FIELDS:
+        value = data.get(key)
+        if isinstance(value, str) and value.strip():
+            result[key] = value.strip()[:MAX_TEXT_FIELD]
+    return result
+
+
+#: Optional string fields validate_segmentation keeps verbatim (trimmed).
+TEXT_FIELDS = ("registered_industry", "researched_at", "method_version", "taxonomy_version")
+MAX_TEXT_FIELD = 200
+
+
+def _validate_job_industry(raw: Any, taxonomy: dict) -> dict:
+    """{"group", "sub"} on 사람인's tree; an unknown group becomes `unknown`.
+
+    Accepts a bare string too (a group id, or a sub id the group is recovered
+    from), since models sometimes flatten the object.
+    """
+    if isinstance(raw, str):
+        raw = {"group": raw, "sub": raw}
+    raw = raw if isinstance(raw, dict) else {}
+
+    groups = job_industry_group_ids(taxonomy)
+    group = _coerce(raw.get("group"), groups, "")
+    if not group:
+        for candidate in groups:
+            if _coerce(raw.get("sub"), job_industry_sub_ids(taxonomy, candidate), ""):
+                group = candidate
+                break
+    if not group:
+        group = UNKNOWN
+
+    sub = _coerce(raw.get("sub"), job_industry_sub_ids(taxonomy, group), "")
+    return {"group": group, "sub": sub or None}
 
 
 def legacy_category(segmentation: dict, taxonomy: dict, valid_ids: Optional[set] = None) -> str:
@@ -396,11 +487,20 @@ def segmentation_markdown(segmentation: dict, taxonomy: dict) -> str:
     confidence = segmentation.get("confidence") or {}
     profile = segmentation.get("profile") or {}
 
+    job = segmentation.get("job_industry") or {}
+    job_rows = []
+    if job:
+        job_rows = [
+            f"| 사람인 업종 | {label('job_industry_group', job.get('group'))} › "
+            f"{label('job_industry_sub', job.get('sub'))} | {confidence.get('job_industry', '-')} |",
+        ]
+
     lines = [
         "## 세분류 (Segmentation)",
         "",
         "| 축 | 값 | 확신도 |",
         "| --- | --- | --- |",
+        *job_rows,
         f"| 산업 섹터 | {label('sector', segmentation.get('sector'))} | {confidence.get('sector', '-')} |",
         f"| 세부섹터 | {label('subsector', segmentation.get('subsector'))} | {confidence.get('sector', '-')} |",
         f"| 기술 버티컬 | {vertical_text} | {confidence.get('verticals', '-')} |",
@@ -410,6 +510,9 @@ def segmentation_markdown(segmentation: dict, taxonomy: dict) -> str:
         f"| 연구개발 집약도 | {label('rnd_intensity', profile.get('rnd_intensity'))} | {confidence.get('profile', '-')} |",
         f"| 연구요원 직무 성격 | {label('research_role', profile.get('research_role'))} | {confidence.get('profile', '-')} |",
     ]
+
+    if segmentation.get("registered_industry"):
+        lines += ["", f"**사업자 등록 업종:** {segmentation['registered_industry']}"]
 
     signals = segmentation.get("signals") or []
     if signals:
@@ -428,7 +531,11 @@ def segmentation_columns(segmentation: dict) -> dict:
     """Flatten a segmentation into CSV/Supabase-friendly scalar columns."""
     profile = segmentation.get("profile") or {}
     confidence = segmentation.get("confidence") or {}
+    job = segmentation.get("job_industry") or {}
     return {
+        "job_industry_group": job.get("group") or "",
+        "job_industry_sub": job.get("sub") or "",
+        "registered_industry": segmentation.get("registered_industry") or "",
         "sector": segmentation.get("sector", ""),
         "subsector": segmentation.get("subsector") or "",
         "verticals": "|".join(segmentation.get("verticals") or []),

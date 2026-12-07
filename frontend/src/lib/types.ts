@@ -13,8 +13,16 @@ export type ResultsSummaryResponse = Record<
   { name: string; count: number; color?: string } | number
 >;
 
+/** A firm's place on 사람인's 업종 tree (`job_industry` in `taxonomy.yml`). */
+export interface JobIndustry {
+  group: string;
+  sub: string | null;
+}
+
 /** `segmentation.json` for a firm — see `taxonomy.yml` for the ids. */
 export interface Segmentation {
+  /** Absent on firms segmented before the 사람인 업종 axis existed. */
+  job_industry?: JobIndustry;
   sector: string;
   subsector: string | null;
   verticals: string[];
@@ -24,6 +32,20 @@ export interface Segmentation {
   confidence: Record<string, string>;
   evidence: Record<string, string>;
   signals: string[];
+  /** The registered 업종 from the 사람인 company card, kept as evidence only. */
+  registered_industry?: string;
+  researched_at?: string;
+  method_version?: string;
+}
+
+/** When and how a summary was researched; null for summaries that predate these header lines. */
+export interface ResearchProvenance {
+  /** e.g. "2026-11-14 23:55 KST" */
+  researched_at: string | null;
+  /** e.g. "deep-research-v2 (Claude Code, in-session), taxonomy v3" */
+  research_method: string | null;
+  /** e.g. "2026-11-15 19:40 KST (taxonomy v3)"; null unless a later review changed the labels */
+  relabelled_at: string | null;
 }
 
 export interface Firm {
@@ -41,7 +63,7 @@ export interface FirmsResponse {
 }
 
 /** One row of `GET /api/firms`: enough to list and filter, no full summary. */
-export interface FirmListItem {
+export interface FirmListItem extends ResearchProvenance {
   name: string;
   category_id: string;
   category: string;
@@ -52,6 +74,8 @@ export interface FirmListItem {
   verticals: string[];
   business_model: string | null;
   sector_confidence: string | null;
+  job_industry_group: string | null;
+  job_industry_sub: string | null;
   /** ~90 characters of summary prose, centred on the search term if any. */
   snippet: string;
 }
@@ -63,6 +87,8 @@ export interface FirmQuery {
   sector?: string;
   vertical?: string;
   business_model?: string;
+  /** A 사람인 대분류 (group) id or 중분류 (sub) id. */
+  job_industry?: string;
   confidence?: string;
   segmented?: 'true' | 'false';
 }
@@ -76,7 +102,7 @@ export interface FirmListResponse {
 }
 
 /** `GET /api/firms/:categoryId/:firmName` */
-export interface FirmDetail {
+export interface FirmDetail extends ResearchProvenance {
   name: string;
   category_id: string;
   category: string;
@@ -97,6 +123,10 @@ export interface TaxonomySector extends TaxonomyEntry {
   subsectors?: TaxonomyEntry[];
 }
 
+export interface JobIndustryGroup extends TaxonomyEntry {
+  subs?: TaxonomyEntry[];
+}
+
 /** `GET /api/taxonomy` — the parts of `taxonomy.yml` the UI reads. */
 export interface Taxonomy {
   sectors: TaxonomySector[];
@@ -105,6 +135,12 @@ export interface Taxonomy {
   value_chain: TaxonomyEntry[];
   profile: Record<string, TaxonomyEntry[]>;
   confidence_levels?: string[];
+  /** 사람인's 업종 tree, with where and when it was copied from. */
+  job_industry?: {
+    source?: string;
+    captured_at?: string;
+    groups: JobIndustryGroup[];
+  };
 }
 
 /** One LLM back end as returned by `GET /api/llm/providers`. */
