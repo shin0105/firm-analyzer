@@ -14,6 +14,7 @@ module and so runs under `uv run`.
     deep_research_log.py saramin DIR --url URL --field 설립일=2018-02-23 --field 업종=...
     deep_research_log.py finish DIR --identity medium --disambiguation "..." [--gap "..."]...
     deep_research_log.py review DIR --taxonomy-version 3 [--changed business_model]... --note "..."
+    deep_research_log.py withdraw DIR --match URL_PART --reason "..."   # stop using pages that were read
     deep_research_log.py run-log RESULTS_DIR   # rebuild RUN_LOG.md from every log
 """
 
@@ -126,6 +127,31 @@ def is_failed(step: dict) -> bool:
     never listed as a source in summary.md.
     """
     return bool(step.get("failed")) or str(step.get("found", "")).startswith("nothing found")
+
+
+def is_source(step: dict) -> bool:
+    """A page that was read, gave usable content and is still relied on."""
+    return (step.get("action") in ("read", "saramin")
+            and not is_failed(step) and not step.get("withdrawn"))
+
+
+def cmd_withdraw(args) -> None:
+    """Stop using pages that were read, e.g. because the site closes them to automated clients.
+
+    The steps stay in the log with their original time and finding, because the
+    pages were in fact read; they are only no longer listed or counted as sources.
+    """
+    directory = Path(args.dir)
+    log = load(directory)
+    stamp = now()
+    matched = [s for s in log["steps"] if is_source(s)
+               and any(m in s["query_or_url"] or m in s.get("cite", "") for m in args.match)]
+    if not matched:
+        sys.exit(f"no source in {directory / LOG_NAME} matches {args.match}.")
+    for step in matched:
+        step["withdrawn"] = {"at": stamp, "reason": args.reason}
+    save(directory, log)
+    print(f"{stamp} withdrew {len(matched)}")
 
 
 def cmd_saramin(args) -> None:
@@ -265,8 +291,7 @@ def cmd_run_log(args) -> None:
     rows = []
     for path in sorted(root.rglob(LOG_NAME)):
         log = json.loads(path.read_text(encoding="utf-8"))
-        reads = sum(1 for s in log.get("steps", [])
-                    if s.get("action") in ("read", "saramin") and not is_failed(s))
+        reads = sum(1 for s in log.get("steps", []) if is_source(s))
         searches = sum(1 for s in log.get("steps", []) if s.get("action") == "search")
         outcome = "complete" if log.get("completed_at") else "incomplete"
         rows.append((
@@ -352,6 +377,13 @@ def main() -> None:
                    help="a segmentation.json key that was edited (repeat; omit if none)")
     p.add_argument("--note", required=True, help="what was checked and why")
     p.set_defaults(func=cmd_review)
+
+    p = sub.add_parser("withdraw")
+    p.add_argument("dir")
+    p.add_argument("--match", action="append", required=True,
+                   help="part of the read page's URL or cite URL (repeat for several)")
+    p.add_argument("--reason", required=True, help="why the pages are no longer used")
+    p.set_defaults(func=cmd_withdraw)
 
     p = sub.add_parser("run-log")
     p.add_argument("results_dir")

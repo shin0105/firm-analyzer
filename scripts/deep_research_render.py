@@ -57,6 +57,7 @@ def sources(log: dict) -> str:
         for step in log.get("steps", [])
         if step.get("action") in SOURCE_ACTIONS
         and not step.get("failed")
+        and not step.get("withdrawn")  # read once, no longer relied on
         and not str(step.get("found", "")).startswith("nothing found")
     ]
     for url in urls:

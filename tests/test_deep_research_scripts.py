@@ -81,6 +81,27 @@ def test_failed_cited_read_is_not_a_source(firm_dir):
     assert render.sources(read_log(firm_dir)) == ""
 
 
+def test_withdrawn_read_stays_logged_but_is_not_a_source(firm_dir, tmp_path):
+    run_log("step", firm_dir, "--action", "read", "--target", "https://closed.example/report/viewer.do?no=1",
+            "--cite", "https://closed.example/main.do?no=1", "--found", "매출 10억원")
+    run_log("step", firm_dir, "--action", "read", "--target", "https://open.example/ir", "--found", "매출 약 10억원")
+    before = read_log(firm_dir)["steps"][0]
+    with pytest.raises(subprocess.CalledProcessError):  # nothing matches
+        run_log("withdraw", firm_dir, "--match", "other.example", "--reason", "x")
+    run_log("withdraw", firm_dir, "--match", "/report/viewer.do", "--reason", "robots.txt")
+    log = read_log(firm_dir)
+    withdrawn = log["steps"][0].pop("withdrawn")
+    assert withdrawn["reason"] == "robots.txt"
+    assert withdrawn["at"]
+    assert log["steps"][0] == before  # the read and its time are kept
+    assert "withdrawn" not in log["steps"][1]
+    listed = render.sources(read_log(firm_dir))
+    assert "closed.example" not in listed
+    assert "(https://open.example/ir)" in listed
+    run_log("run-log", tmp_path)
+    assert "| 0 | 1 | 0 | incomplete |" in (tmp_path / "RUN_LOG.md").read_text(encoding="utf-8")
+
+
 def test_finish_records_identity(firm_dir):
     with pytest.raises(subprocess.CalledProcessError):
         run_log("finish", firm_dir, "--disambiguation", "x")  # --identity is required

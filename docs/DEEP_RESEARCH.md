@@ -238,6 +238,7 @@ python3 scripts/deep_research_log.py step    DIR --action search --target "query
 python3 scripts/deep_research_log.py step    DIR --action read --target SCRIPT_URL --cite PAGE_URL --found "…"
 python3 scripts/deep_research_log.py finish  DIR --identity medium --disambiguation "…" --gap "…"
 python3 scripts/deep_research_log.py review  DIR --taxonomy-version 7 [--changed business_model]... --note "…"
+python3 scripts/deep_research_log.py withdraw DIR --match URL_PART --reason "…"
 python3 scripts/deep_research_log.py run-log firm_results_deep   # rebuild RUN_LOG.md
 uv run python scripts/deep_research_render.py DIR --webpage URL [--webpage-confidence low]
 ```
@@ -254,6 +255,14 @@ It is marked `"failed": true`, stays in the log as a record of what was tried,
 and is never listed under `## 출처 (Sources)` or counted as a page read. If a
 step is reclassified after the fact, it gets a dated `review_note`; its original
 `accessed_at` is left unchanged.
+
+A page that was read but must no longer be used, e.g. one its site's robots.txt
+closes to automated clients, is marked with `withdraw`. The step keeps its time and
+finding, since the page was read, and gains `"withdrawn": {"at", "reason"}`. It is
+no longer listed as a source or counted as a page read. Every fact that rested on it
+is confirmed from another page or removed from the profile, and a `review` says which.
+DART report pages (`/dsaf001/main.do`, `/report/viewer.do`) are such pages. For a
+listed firm, the same filing can be read on KIND (`kind.krx.co.kr`).
 
 Some sites render only through scripts, so their text has to be read from a
 script file or data feed (new in v2). Log that file's URL as `--target`, which
