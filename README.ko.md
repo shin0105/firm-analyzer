@@ -53,8 +53,8 @@ Vercel에서 호스팅됩니다. 설치나 로그인 없이 바로 사용할 수
 | | |
 |---|---|
 | **상태** | [![Live demo](https://img.shields.io/website?url=https%3A%2F%2Ffirm-analyzer.vercel.app&label=firm-analyzer.vercel.app&up_message=online&down_message=offline)](https://firm-analyzer.vercel.app) |
-| **공개된 데이터** | 기업 1,085곳(대부분 서울 소재)의 AI 요약, 인원배정 명단 전체 기업의 지도 |
-| **마지막 배포** | 2026-11-14 |
+| **공개된 데이터** | 2026년 인원배정 명단에 있는 897곳의 AI 프로필(심층 조사 685곳, 예전 짧은 요약 212곳), 명단에서 빠진 413곳(별도 화면), 명단 전체의 지도 |
+| **마지막 배포** | 2026-12-09 |
 | **업데이트 방식** | `main`에 병합된 프론트엔드 변경은 자동으로 배포됩니다. 새 데이터는 관리자 PC에서 만들어 스냅샷으로 올리고 그 PC에서 배포합니다([직접 배포하기](#직접-배포하기) 참고). |
 
 ### 사이트 사용법

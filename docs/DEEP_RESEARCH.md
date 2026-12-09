@@ -1,8 +1,8 @@
-# Deep research method · `deep-research-v2`
+# Deep research method · `deep-research-v3`
 
 How the "deep research" firm profiles are produced, and how each one records
 **when** and **how** it was made. This file is the method's record: any change
-to the steps below bumps the version (`deep-research-v3`, …), and every output
+to the steps below bumps the version (`deep-research-v4`, …), and every output
 names the version it was produced with. What changed between versions, and why,
 is under [Version history](#version-history).
 
@@ -14,10 +14,10 @@ is under [Version history](#version-history).
 
 ## How it differs from the pipeline
 
-| | Pipeline (`firm-summarize`) | `deep-research-v2` |
+| | Pipeline (`firm-summarize`) | `deep-research-v3` |
 | --- | --- | --- |
 | Who | API model (`config.yml`, e.g. Gemini Flash-Lite) | Claude Code (`claude-opus-5-5`), run interactively in a session |
-| Searches | 1 Tavily query, 5 results | 사람인 company card + official site + 2–4 targeted searches |
+| Searches | 1 Tavily query, 5 results | 사람인 company card + official site + 2–3 targeted searches |
 | Reads pages | No (search snippets only) | Yes: the firm's own site and the pages it cites |
 | Identity check | None | Name + roster address + business, recorded as an identity level that caps label confidence; unnamed rows are compared with the previous year's roster |
 | Categories | Every axis of `taxonomy.yml`, from five search results | The same axes, from the pages read, with the firm's 사람인 card as evidence |
@@ -69,13 +69,14 @@ is under [Version history](#version-history).
    only this way gives identity `low`.
 3. **사람인 company card.** Search `saramin.co.kr/zf_user/search/company?searchword=<name>`.
    Pick the result whose address matches the roster 소재지. From it, record 설립일,
-   대표자, registered 업종, 매출 (with year), 평균연봉, address, and the number of
-   open postings (병역특례 postings noted separately).
-4. **Official site.** Find the homepage and read its company, product/technology,
-   and careers pages.
-5. **Targeted searches (2–4).** Cover products and technology, recent news (funding,
-   IPO, partnerships, contracts), research areas, and 전문연구요원/병역특례 hiring.
-   Open the results that matter instead of relying on snippets.
+   대표자, registered 업종, 매출 (with year), 사원수 (with its date) and address.
+4. **Official site.** Find the homepage and read its company and product/technology
+   pages.
+5. **Targeted searches (2–3).** Cover products and technology, recent news (funding,
+   IPO, ownership, contracts, insolvency, trading halts) and research areas. Open the
+   results that matter instead of relying on snippets. Job postings are not
+   researched: a page may be read for what it says about the firm's products or lab,
+   never for the opening itself.
 6. **Identity.** Decide how sure it is that the sources describe the firm on the
    roster row, and record it with `finish --identity` (required from v2):
 
@@ -109,10 +110,12 @@ is under [Version history](#version-history).
    several businesses. Version 8 added the `field` axis, which decides where the
    viewer shows the firm: follow `field_rules`. The full list is in the history at
    the top of `taxonomy.yml`.
-8. **Write and validate.** Write the files below. `segmentation.json` must be
+8. **Record the figures** in `facts.json` (new in v3): headcount, yearly revenue and
+   the dated events a reader should know. See "`facts.json`" below.
+9. **Write and validate.** Write the files below. `segmentation.json` must be
    unchanged by `validate_segmentation`, which means every id comes from the taxonomy,
    and its `taxonomy_version` must be the current `version` of `taxonomy.yml`.
-9. **Log the run.** `deep_research_log.py finish`, then `run-log` rebuilds
+10. **Log the run.** `deep_research_log.py finish`, then `run-log` rebuilds
    `firm_results_deep/RUN_LOG.md` with one line per firm.
 
 ### Universities (대학원연구기관), per lab
@@ -136,6 +139,7 @@ firm_results_deep/
   <legacy_category>/<roster name>/
     summary.md                     profile (header, AI notice, sections, sources)
     segmentation.json              taxonomy record incl. job_industry
+    facts.json                     headcount, revenue, dated events
     research_log.json              full provenance
     labs/<lab>.md                  universities only
 ```
@@ -156,7 +160,7 @@ The header lines are the ones `results.parse_summary_header` reads:
 **Address:** <roster 소재지>
 **Category:** <legacy category name>
 **Researched:** 2026-11-14 23:50 KST
-**Method:** deep-research-v2 (Claude Code, in-session), taxonomy v8
+**Method:** deep-research-v3 (Claude Code, in-session), taxonomy v8
 **Relabelled:** 2026-11-17 21:29 KST (taxonomy v5)     (only after a review changed a label)
 **Official Webpage:** [url](url)
 
@@ -168,7 +172,6 @@ The header lines are the ones `results.parse_summary_header` reads:
 ## 핵심 기술·연구 분야
 ## 주요 제품·서비스
 ## 회사 현황 (설립·규모·매출)
-## 채용·전문연구요원
 ## 확인하지 못한 것
 ## 출처 (Sources)                      (notice.SOURCES_HEADING; pages actually read)
 ```
@@ -184,12 +187,34 @@ keeps:
 
 - `registered_industry`: 사람인's registered 업종 (KSIC name), as evidence.
 - `researched_at`: ISO 8601 timestamp in KST.
-- `method_version`: the version in `research_log.json` (`deep-research-v2` for new
+- `method_version`: the version in `research_log.json` (`deep-research-v3` for new
   profiles). The render script refuses a mismatch.
 - `taxonomy_version`: the `taxonomy.yml` version the labels follow, as a string
   (`"7"`). The render script refuses anything but the current version, and a
   version newer than the one the research started under unless a review records it
   (see "When the taxonomy changes" below).
+
+### `facts.json`
+
+The figures the viewer filters by, checked by `core/facts.py`:
+
+```json
+{
+  "employees": {"count": 162, "as_of": "2026-09"},
+  "revenue": {"eok": 131.0, "year": 2025},
+  "alerts": [{"kind": "trading_halt", "date": "2025-08", "text": "…", "url": "https://…"}]
+}
+```
+
+- `employees`: the latest headcount a source states, with its month. 사람인's 국민연금
+  figure comes first. A band such as "51~300명" is not a headcount.
+- `revenue`: the latest full year, in 억원 (100 million won). Use the consolidated
+  figure when the firm reports one, and say so in `body.md`. Never a forecast, and
+  never an aggregator's figure that no filing or report confirms.
+- `alerts`: only `bankruptcy` (파산 선고), `rehabilitation` (회생절차) and `trading_halt`
+  (주식 거래정지) that still stand, each with its date, one sentence and a source a reader
+  can open. Losses or 자본잠식 stay in the prose.
+- A figure nobody publishes is `null`. It is never estimated.
 
 ### `research_log.json`
 
@@ -198,13 +223,13 @@ keeps:
   "firm": "<roster name>",
   "researched_at": "2026-11-14T23:50:12+09:00",
   "completed_at": "2026-11-15T00:05:40+09:00",
-  "method_version": "deep-research-v2",
+  "method_version": "deep-research-v3",
   "taxonomy_version": "8",
   "model": "claude-opus-5-5",
   "operator": "claude-code-session",
   "roster": {"year": 2026, "업종구분": "중소기업", "소재지": "…"},
   "saramin_card": {"accessed_at": "…", "url": "…", "설립일": "…", "업종": "…",
-                   "매출": "…", "평균연봉": "…", "주소": "…", "open_postings": 0},
+                   "매출": "…", "사원수": "…", "주소": "…"},
   "steps": [
     {"action": "search|read|saramin|note|roster", "query_or_url": "…", "accessed_at": "…",
      "found": "one line, or 'nothing found'"},
@@ -306,7 +331,7 @@ research.
 - **Unnamed roster rows.** The roster comparison only finds a parent that was on
   last year's list at the same 소재지. A firm that is new to the roster, or that
   moved and renamed its lab in the same year, won't show up.
-- **Freshness.** A profile is true as of `researched_at`. Postings and news change
+- **Freshness.** A profile is true as of `researched_at`. News changes
   quickly, and nothing in this method refreshes old profiles automatically.
 - **Language.** Korean sources dominate. English-only material is read when it is
   the firm's own.
@@ -314,6 +339,22 @@ research.
   as evidence sentences so a person can check it.
 
 ## Version history
+
+### `deep-research-v3` (2026-12-09)
+
+The profiles are about which firms are on the 인원배정 list and what they do. A posting
+goes stale within weeks, so hiring is no longer researched:
+
+| Change | Why |
+| --- | --- |
+| No hiring search, no `채용·전문연구요원` section, no postings count from the 사람인 card | The list decides who is designated, and [병역일터](https://work.mma.go.kr) shows it live. The viewer links each firm there instead. |
+| Step 8: `facts.json`, required by the render script | Headcount, revenue and insolvency or trading halts were in the prose only, so the viewer could not filter by them. |
+| Queues match firms by `roster.firm_key`, not by exact name | 34 listed firms were in no queue, because the list and the old result folders space the lab suffix differently. |
+
+Profiles made under v1 and v2 are not re-run. Their `facts.json` was filled in from
+their own text and 사람인 figures on 2026-12-09, with 4 alerts. Their hiring section
+stays in the record and is left out of the published edition
+(`web/public_edition.py`).
 
 ### `deep-research-v2` (2026-11-15)
 

@@ -14,6 +14,16 @@ import {
   type TaxonomyEntry,
 } from '../lib/types';
 import { categoryLabel, categoryTone, categoryViews } from '../lib/categories';
+import {
+  REVENUE_BANDS,
+  STAFF_BANDS,
+  alertLabel,
+  bandOf,
+  formatEok,
+  hasAlert,
+  mmaSearchUrl,
+  type Band,
+} from '../lib/facts';
 import { groupByField, rosterLine, subFields, type SubField } from '../lib/fields';
 import { cx, formatCount, shortPlace } from '../lib/format';
 import { splitSummary } from '../lib/summary';
@@ -37,6 +47,9 @@ const CONFIDENCE: Record<string, { label: string; steps: number }> = {
   medium: { label: '보통', steps: 2 },
   low: { label: '낮음', steps: 1 },
 };
+
+/** Every filter but the area, for a view that starts over. */
+const NO_FILTERS = { field: '', vertical: '', job_industry: '', staff: '', revenue: '', alert: '', segmented: '' };
 
 /** The open firm, addressed the way `GET /api/firms/:category/:name` expects. */
 interface Selection {
@@ -87,6 +100,48 @@ function countBy(firms: FirmListItem[], keys: (firm: FirmListItem) => (string | 
     }
   }
   return counts;
+}
+
+/** One band of a published figure. Firms without the figure are in none of them. */
+function BandSelect({
+  id,
+  label,
+  bands,
+  value,
+  counts,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  bands: Band[];
+  value: string;
+  counts: Map<string, number>;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <>
+      <label className="visually-hidden" htmlFor={id}>
+        {label}
+      </label>
+      <select
+        id={id}
+        className="select-chip"
+        data-active={Boolean(value)}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        <option value="">{label} 전체</option>
+        {bands.map((band) => {
+          const count = counts.get(band.id) ?? 0;
+          return (
+            <option key={band.id} value={band.id} disabled={count === 0 && band.id !== value}>
+              {band.label} ({count})
+            </option>
+          );
+        })}
+      </select>
+    </>
+  );
 }
 
 function Meter({ steps }: { steps: number }) {
@@ -147,10 +202,12 @@ function FirmSheet({
 
 /** Says that a firm has left the active list, and what it is called there now. */
 function DroppedNotice({
+  name,
   roster,
   activeYear,
   onOpen,
 }: {
+  name: string;
   roster: RosterStatus;
   activeYear: number | null;
   onOpen: (selection: Selection) => void;
@@ -160,7 +217,11 @@ function DroppedNotice({
     <div className="rounded-xl bg-warn-tint px-4 py-3 text-sm">
       <p className="font-bold text-warn">{activeYear ?? '현재'}년 인원배정 명단에 없는 업체예요</p>
       <p className="mt-0.5 text-ink-2">
-        {roster.year}년 명단까지만 있었어요. 전문연구요원으로 지원하기 전에 병무청에서 확인하세요.
+        {roster.year}년 명단까지만 있었어요. 지금 지정 업체인지는{' '}
+        <a className="link" href={mmaSearchUrl(name)} target="_blank" rel="noopener noreferrer">
+          병역일터
+        </a>
+        에서 확인하세요.
       </p>
       {successor && (
         <p className="mt-1.5 text-ink-2">
@@ -250,6 +311,29 @@ function FirmDetailView({
       });
     }
   }
+  const { employees, revenue, alerts = [] } = data?.facts ?? {};
+  if (employees) {
+    facts.push({
+      label: '직원 수',
+      value: (
+        <>
+          {formatCount(employees.count)}명
+          <span className="ml-2 text-xs font-normal text-meta">{employees.as_of} 기준</span>
+        </>
+      ),
+    });
+  }
+  if (revenue) {
+    facts.push({
+      label: '매출',
+      value: (
+        <>
+          {formatEok(revenue.eok)}
+          <span className="ml-2 text-xs font-normal text-meta">{revenue.year}년</span>
+        </>
+      ),
+    });
+  }
   if (listed) facts.push({ label: `${data?.roster?.year ?? ''} 명단`.trim(), value: listed });
   for (const fact of parts?.facts ?? []) {
     facts.push({
@@ -301,7 +385,20 @@ function FirmDetailView({
         </h2>
         <AiLine />
       </header>
-      {dropped && data?.roster && <DroppedNotice roster={data.roster} activeYear={activeYear} onOpen={onOpen} />}
+      {dropped && data?.roster && <DroppedNotice name={selected.name} roster={data.roster} activeYear={activeYear} onOpen={onOpen} />}
+      {alerts.map((alert) => (
+        <div key={`${alert.kind}-${alert.date}`} className="rounded-xl bg-warn-tint px-4 py-3 text-sm">
+          <p className="font-bold text-warn">
+            {alertLabel(alert.kind)} <span className="font-medium">({alert.date})</span>
+          </p>
+          <p className="mt-0.5 text-ink-2">
+            {alert.text}{' '}
+            <a className="link" href={alert.url} target="_blank" rel="noopener noreferrer">
+              출처
+            </a>
+          </p>
+        </div>
+      ))}
 
       {detail.status === 'loading' && (
         <div className="grid gap-3" role="status">
@@ -339,6 +436,16 @@ function FirmDetailView({
             <Link className={cx('btn', website?.href ? 'btn-secondary' : 'btn-primary')} to={mapLink}>
               지도에서 보기
             </Link>
+            <a
+              className="btn btn-secondary"
+              href={mmaSearchUrl(selected.name)}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="병무청 병역일터의 전문연구요원 지정 업체 검색을 열어요"
+            >
+              병역일터에서 확인
+              <ArrowUpRight size={16} strokeWidth={2} aria-hidden="true" />
+            </a>
           </div>
 
           {data.summary.trim() && parts ? (
@@ -366,6 +473,9 @@ export default function SummaryViewer() {
   const fieldParam = searchParams.get('field') ?? '';
   const verticalParam = searchParams.get('vertical') ?? '';
   const jobParam = searchParams.get('job_industry') ?? '';
+  const staffParam = searchParams.get('staff') ?? '';
+  const revenueParam = searchParams.get('revenue') ?? '';
+  const alertOnly = searchParams.get('alert') === 'true';
   const segmentedOnly = searchParams.get('segmented') === 'true';
   // The list shows the active 인원배정 list; this switches to the firms that left it.
   const showDropped = searchParams.get('roster') === 'dropped';
@@ -440,8 +550,12 @@ export default function SummaryViewer() {
       : ''
     : verticalParam;
   const jobIndustry = taxonomy.data ? (names.jobIndustry.has(jobParam) ? jobParam : '') : jobParam;
+  const staff = STAFF_BANDS.some((band) => band.id === staffParam) ? staffParam : '';
+  const revenue = REVENUE_BANDS.some((band) => band.id === revenueParam) ? revenueParam : '';
   const searchTerm = qParam.trim();
-  const filtering = Boolean(searchTerm || category || vertical || jobIndustry || segmentedOnly);
+  const filtering = Boolean(
+    searchTerm || category || vertical || jobIndustry || staff || revenue || alertOnly || segmentedOnly,
+  );
 
   // Only the search term goes to the server. Category and segmentation are
   // narrowed here, so every chip and option can say how many firms it leaves.
@@ -460,33 +574,31 @@ export default function SummaryViewer() {
   const refreshing = firms.status === 'loading' && base !== null;
 
   const all = base?.firms ?? [];
-  const keepSegmented = (f: FirmListItem) => !segmentedOnly || f.segmented;
-  const keepCategory = (f: FirmListItem) => !category || f.category_id === category;
-  const keepField = (f: FirmListItem) => !field || f.field_sub === field.id;
-  const keepVertical = (f: FirmListItem) => !vertical || f.verticals.includes(vertical);
-  // A 대분류 id matches every 중분류 under it.
-  const keepJob = (f: FirmListItem) =>
-    !jobIndustry || f.job_industry_group === jobIndustry || f.job_industry_sub === jobIndustry;
+  const staffOf = (f: FirmListItem) => bandOf(STAFF_BANDS, f.employees);
+  const revenueOf = (f: FirmListItem) => bandOf(REVENUE_BANDS, f.revenue_eok);
+  const keep: Record<string, (f: FirmListItem) => boolean> = {
+    segmented: (f) => !segmentedOnly || f.segmented,
+    category: (f) => !category || f.category_id === category,
+    field: (f) => !field || f.field_sub === field.id,
+    vertical: (f) => !vertical || f.verticals.includes(vertical),
+    // A 대분류 id matches every 중분류 under it.
+    job: (f) => !jobIndustry || f.job_industry_group === jobIndustry || f.job_industry_sub === jobIndustry,
+    staff: (f) => !staff || staffOf(f) === staff,
+    revenue: (f) => !revenue || revenueOf(f) === revenue,
+    alert: (f) => !alertOnly || hasAlert(f),
+  };
+  /** The firms every filter keeps, but for the named ones: what a filter's own options count. */
+  const keptWithout = (...open: string[]) =>
+    all.filter((f) => Object.entries(keep).every(([name, test]) => open.includes(name) || test(f)));
 
-  const visible = all.filter(
-    (f) => keepSegmented(f) && keepCategory(f) && keepField(f) && keepVertical(f) && keepJob(f),
-  );
-  const categoryCounts = countBy(
-    all.filter((f) => keepSegmented(f) && keepVertical(f) && keepJob(f)),
-    (f) => [f.category_id],
-  );
-  const fieldCounts = countBy(
-    all.filter((f) => keepSegmented(f) && keepCategory(f) && keepVertical(f) && keepJob(f)),
-    (f) => [f.field_sub ?? null],
-  );
-  const verticalCounts = countBy(
-    all.filter((f) => keepSegmented(f) && keepCategory(f) && keepField(f) && keepJob(f)),
-    (f) => f.verticals,
-  );
-  const jobCounts = countBy(
-    all.filter((f) => keepSegmented(f) && keepCategory(f) && keepField(f) && keepVertical(f)),
-    (f) => [f.job_industry_group, f.job_industry_sub],
-  );
+  const visible = keptWithout();
+  const categoryCounts = countBy(keptWithout('category', 'field'), (f) => [f.category_id]);
+  const fieldCounts = countBy(keptWithout('field'), (f) => [f.field_sub ?? null]);
+  const verticalCounts = countBy(keptWithout('vertical'), (f) => f.verticals);
+  const jobCounts = countBy(keptWithout('job'), (f) => [f.job_industry_group, f.job_industry_sub]);
+  const staffCounts = countBy(keptWithout('staff'), (f) => [staffOf(f)]);
+  const revenueCounts = countBy(keptWithout('revenue'), (f) => [revenueOf(f)]);
+  const alertCount = keptWithout('alert').filter(hasAlert).length;
   // Before the first result arrives, the chips show the category totals.
   const chipCount = (id: string | null) =>
     base
@@ -500,6 +612,8 @@ export default function SummaryViewer() {
   const showSegmentFilters =
     taxonomy.status === 'success' &&
     (all.some((f) => f.segmented) || Boolean(field || vertical || jobIndustry || segmentedOnly));
+  // Older snapshots have no figures.
+  const showFactFilters = Boolean(staff || revenue || alertOnly) || all.some((f) => f.employees || f.revenue_eok);
   // The sub-fields of the chosen area that hold a firm, plus the chosen one.
   const areaFields = [...names.fields.values()].filter(
     (sub) => sub.group === category && ((fieldCounts.get(sub.id) ?? 0) > 0 || sub.id === field?.id),
@@ -525,12 +639,12 @@ export default function SummaryViewer() {
 
   const resetFilters = () => {
     setDraft('');
-    updateParams({ q: '', field: '', vertical: '', job_industry: '', segmented: '', category: '' });
+    updateParams({ ...NO_FILTERS, q: '', category: '' });
   };
 
   const runExample = (query: string) => {
     setDraft(query);
-    updateParams({ q: query, field: '', vertical: '', job_industry: '', segmented: '', category: '', roster: '' });
+    updateParams({ ...NO_FILTERS, q: query, category: '', roster: '' });
   };
 
   const scopeText = showDropped ? `${activeYear ?? ''} 명단에서 빠진 업체` : activeYear ? `${activeYear} 명단` : '전체';
@@ -587,6 +701,11 @@ export default function SummaryViewer() {
               )}
             </span>
             {dropped && <span className="pill pill-dropped flex-none">{activeYear} 제외</span>}
+            {firm.alerts?.map((kind) => (
+              <span key={kind} className="pill pill-dropped flex-none">
+                {alertLabel(kind)}
+              </span>
+            ))}
           </span>
           <span className="flex min-w-0 items-center gap-1.5 text-xs text-meta">
             <span className="swatch size-2" style={{ background: categoryTone(firm.category_id) }} aria-hidden="true" />
@@ -672,7 +791,7 @@ export default function SummaryViewer() {
               <button
                 type="button"
                 className="ml-auto hidden flex-none text-[13px] font-medium text-meta hover:text-ink md:block"
-                onClick={() => updateParams({ roster: 'dropped', category: '', field: '', segmented: '' })}
+                onClick={() => updateParams({ ...NO_FILTERS, roster: 'dropped', category: '' })}
               >
                 <s>빠진 업체</s> {formatCount(roster?.dropped ?? 0)}곳 보기
               </button>
@@ -753,71 +872,106 @@ export default function SummaryViewer() {
 
           <div className="grid gap-3 border-b border-line px-4 pb-3">
             {showSegmentFilters && (
-              <div role="group" aria-label="세분류 필터" className="flex flex-wrap items-center gap-1.5">
-                {jobGroups.length > 0 && (
-                  <>
-                    <label className="visually-hidden" htmlFor="filter-job-industry">
-                      사람인 업종
-                    </label>
-                    <select
-                      id="filter-job-industry"
-                      className="select-chip"
-                      data-active={Boolean(jobIndustry)}
-                      value={jobIndustry}
-                      onChange={(event) => updateParams({ job_industry: event.target.value })}
+              <div role="group" aria-label="세분류 필터" className="grid gap-1.5">
+                <div className="grid grid-cols-2 gap-1.5 [&>select]:w-full">
+                  {jobGroups.length > 0 && (
+                    <>
+                      <label className="visually-hidden" htmlFor="filter-job-industry">
+                        사람인 업종
+                      </label>
+                      <select
+                        id="filter-job-industry"
+                        className="select-chip"
+                        data-active={Boolean(jobIndustry)}
+                        value={jobIndustry}
+                        onChange={(event) => updateParams({ job_industry: event.target.value })}
+                      >
+                        <option value="">사람인 업종 전체</option>
+                        {jobGroups.map((group) => {
+                          const groupCount = jobCounts.get(group.id) ?? 0;
+                          return (
+                            <optgroup key={group.id} label={group.name}>
+                              <option value={group.id} disabled={groupCount === 0 && group.id !== jobIndustry}>
+                                {group.name} 전체 ({groupCount})
+                              </option>
+                              {(group.subs ?? []).map((sub) => {
+                                const count = jobCounts.get(sub.id) ?? 0;
+                                return (
+                                  <option key={sub.id} value={sub.id} disabled={count === 0 && sub.id !== jobIndustry}>
+                                    {sub.name} ({count})
+                                  </option>
+                                );
+                              })}
+                            </optgroup>
+                          );
+                        })}
+                      </select>
+                    </>
+                  )}
+
+                  <label className="visually-hidden" htmlFor="filter-vertical">
+                    기술
+                  </label>
+                  <select
+                    id="filter-vertical"
+                    className="select-chip"
+                    data-active={Boolean(vertical)}
+                    value={vertical}
+                    onChange={(event) => updateParams({ vertical: event.target.value })}
+                  >
+                    <option value="">기술 전체</option>
+                    {verticals.map((v) => {
+                      const count = verticalCounts.get(v.id) ?? 0;
+                      return (
+                        <option key={v.id} value={v.id} disabled={count === 0 && v.id !== vertical}>
+                          {v.name} ({count})
+                        </option>
+                      );
+                    })}
+                  </select>
+
+                  {showFactFilters && (
+                    <>
+                      <BandSelect
+                        id="filter-staff"
+                        label="직원 수"
+                        bands={STAFF_BANDS}
+                        value={staff}
+                        counts={staffCounts}
+                        onChange={(value) => updateParams({ staff: value })}
+                      />
+                      <BandSelect
+                        id="filter-revenue"
+                        label="매출"
+                        bands={REVENUE_BANDS}
+                        value={revenue}
+                        counts={revenueCounts}
+                        onChange={(value) => updateParams({ revenue: value })}
+                      />
+                    </>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    className="chip"
+                    aria-pressed={segmentedOnly}
+                    onClick={() => updateParams({ segmented: segmentedOnly ? '' : 'true' })}
+                  >
+                    자세히 조사한 업체만
+                  </button>
+                  {(alertCount > 0 || alertOnly) && (
+                    <button
+                      type="button"
+                      className="chip"
+                      aria-pressed={alertOnly}
+                      onClick={() => updateParams({ alert: alertOnly ? '' : 'true' })}
                     >
-                      <option value="">사람인 업종 전체</option>
-                      {jobGroups.map((group) => {
-                        const groupCount = jobCounts.get(group.id) ?? 0;
-                        return (
-                          <optgroup key={group.id} label={group.name}>
-                            <option value={group.id} disabled={groupCount === 0 && group.id !== jobIndustry}>
-                              {group.name} 전체 ({groupCount})
-                            </option>
-                            {(group.subs ?? []).map((sub) => {
-                              const count = jobCounts.get(sub.id) ?? 0;
-                              return (
-                                <option key={sub.id} value={sub.id} disabled={count === 0 && sub.id !== jobIndustry}>
-                                  {sub.name} ({count})
-                                </option>
-                              );
-                            })}
-                          </optgroup>
-                        );
-                      })}
-                    </select>
-                  </>
-                )}
-
-                <label className="visually-hidden" htmlFor="filter-vertical">
-                  기술
-                </label>
-                <select
-                  id="filter-vertical"
-                  className="select-chip"
-                  data-active={Boolean(vertical)}
-                  value={vertical}
-                  onChange={(event) => updateParams({ vertical: event.target.value })}
-                >
-                  <option value="">기술 전체</option>
-                  {verticals.map((v) => {
-                    const count = verticalCounts.get(v.id) ?? 0;
-                    return (
-                      <option key={v.id} value={v.id} disabled={count === 0 && v.id !== vertical}>
-                        {v.name} ({count})
-                      </option>
-                    );
-                  })}
-                </select>
-
-                <button
-                  type="button"
-                  className="chip"
-                  aria-pressed={segmentedOnly}
-                  onClick={() => updateParams({ segmented: segmentedOnly ? '' : 'true' })}
-                >
-                  자세히 조사한 업체만
-                </button>
+                      파산·회생·거래정지
+                      <span className="chip-count">{formatCount(alertCount)}</span>
+                    </button>
+                  )}
+                </div>
               </div>
             )}
             {taxonomy.status === 'error' && (
@@ -851,7 +1005,7 @@ export default function SummaryViewer() {
                   {searchTerm ? `'${searchTerm}' 검색 결과가 없어요` : '조건에 맞는 업체가 없어요'}
                 </p>
                 {Boolean(base.dropped_matches) && (
-                  <button type="button" className="link text-[13.5px]" onClick={() => updateParams({ roster: 'dropped', category: '', field: '', vertical: '', job_industry: '', segmented: '' })}>
+                  <button type="button" className="link text-[13.5px]" onClick={() => updateParams({ ...NO_FILTERS, roster: 'dropped', category: '' })}>
                     {activeYear} 명단에서 빠진 업체 중에는 {formatCount(base.dropped_matches ?? 0)}곳 있어요
                   </button>
                 )}
@@ -901,14 +1055,14 @@ export default function SummaryViewer() {
             {!showDropped && visible.length > 0 && searchTerm && Boolean(base?.dropped_matches) && (
               <p className="px-3 py-3 text-[13px] text-meta">
                 {activeYear} 명단에서 빠진 업체 중에도 {formatCount(base?.dropped_matches ?? 0)}곳 있어요.{' '}
-                <button type="button" className="link" onClick={() => updateParams({ roster: 'dropped', category: '', field: '', vertical: '', job_industry: '', segmented: '' })}>
+                <button type="button" className="link" onClick={() => updateParams({ ...NO_FILTERS, roster: 'dropped', category: '' })}>
                   보기
                 </button>
               </p>
             )}
             {!showDropped && !searchTerm && Boolean(roster?.dropped) && base && (
               <p className="px-3 py-3 text-[13px] text-meta md:hidden">
-                <button type="button" className="link" onClick={() => updateParams({ roster: 'dropped', category: '', field: '', segmented: '' })}>
+                <button type="button" className="link" onClick={() => updateParams({ ...NO_FILTERS, roster: 'dropped', category: '' })}>
                   {activeYear} 명단에서 빠진 업체 {formatCount(roster?.dropped ?? 0)}곳 보기
                 </button>
               </p>

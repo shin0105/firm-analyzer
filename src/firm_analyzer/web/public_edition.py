@@ -1,17 +1,25 @@
 """
-The short edition of a deep-research profile that the public site shows.
+The edition of a firm's summary that the public site shows.
+
+The site is about which firms are on the 인원배정 list and what they do. Postings
+go stale within weeks, so no summary is published with its hiring section; each
+firm's page links to 병역일터 instead.
+
+Deep-research profiles are also shortened.
 
 `firm_results/` keeps the full record: classification evidence, taxonomy ids,
 the research method and every URL. A reader of the site needs the company, not
 the bookkeeping, so `firm-export-site` publishes this edition instead:
 
 - no 세분류 block (the page already lists the labels), evidence or method,
-- no `확인하지 못한 것` list; caveats inside the prose stay,
+- no `채용·전문연구요원` section and no `확인하지 못한 것` list; caveats inside
+  the prose stay,
 - no sentences about how the profile was made or classified,
 - addresses become links on the words before them, and the sources one line
   of site names.
 
-Summaries from the ordinary pipeline have none of this and are left alone.
+Summaries from the ordinary pipeline have none of this and only lose their
+hiring parts.
 """
 
 import re
@@ -20,7 +28,7 @@ from urllib.parse import urlsplit
 
 from firm_analyzer.core.results import SOURCES_HEADING, parse_summary_header, summary_body
 
-DROPPED_SECTIONS = ("확인하지 못한 것",)
+DROPPED_SECTIONS = ("채용·전문연구요원", "전문연구요원 관점", "확인하지 못한 것")
 HEADER_FIELDS = ("Address", "Category", "Official Webpage", "Webpage Confidence")
 
 #: Bullets that explain a label rather than the company.
@@ -37,6 +45,21 @@ PAREN_ABOUT_RESEARCH = re.compile(r"\s*\((?:[^()]*스크립트[^()]*|[^()]*확�
 #: changes, because 카드 ends in a vowel and 사람인 in a consonant.
 SARAMIN_CARD = re.compile(r"사람인 카드(와|는|가|를|로|라)?")
 PARTICLES = {"와": "과", "는": "은", "가": "이", "를": "을", "로": "으로", "라": "이라"}
+
+#: Headings and bullet labels of a pipeline summary that are about applying for a job.
+#: Only the label counts: a firm that sells recruiting software keeps its business text.
+HIRING_LABEL = re.compile(
+    r"^(?:[가-힣A-Za-z&·/ ]{0,12} )?(?:채용|커리어|경력 기회|인재|모집|전문연구요원|병역특례|지원 ?자격|자격 ?요건|"
+    r"우대 ?사항|전형|근무 ?(?:조건|환경|지)|복리 ?후생|복지)")
+#: "채용 플랫폼" is a product, not a job offer.
+HIRING_PRODUCT = re.compile(r"채용[^:]{0,12}(?:플랫폼|솔루션|서비스|시스템|소프트웨어)")
+#: A sentence that offers or describes a job, wherever it stands.
+HIRING_SENTENCE = re.compile(
+    r"병역 ?(?:특례|지정|혜택)|전문연구요원|(?:채용|모집) ?(?:공고|정보|절차|가능|진행|중(?:$|[ .이]))"
+    r"|(?:인력|인재|연구원|연구보조원|엔지니어|Fellow|경력직|신입|동료)[^.]{0,12}(?:채용|모집)")
+HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
+BOLD_LINE = re.compile(r"^\*\*(.+?)\*\*:?\s*$")
+LABELLED_BULLET = re.compile(r"^(\s*)(?:[-*+]|\d+\.)\s+(?:\*\*(.+?)\*\*|([^:*]{1,30}):)")
 
 URL = r"https?://[^\s()<>\[\]]+"
 SENTENCE_END = re.compile(r"(?<=[가-힣)\]”’'\"]\.)\s+")
@@ -185,10 +208,56 @@ def clean_body(body: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip()
 
 
-def public_summary(summary: str, segmentation: Optional[dict] = None, taxonomy: Optional[dict] = None) -> str:
-    """The published text of a profile; other summaries come back unchanged."""
-    if not is_deep_profile(summary):
+def _is_hiring(label: str) -> bool:
+    label = re.sub(r"[*:]|^\W*\d*\.?\s*", "", label).strip()
+    return bool(HIRING_LABEL.match(label)) and not HIRING_PRODUCT.search(label)
+
+
+def drop_hiring(summary: str) -> str:
+    """A pipeline summary without the parts about jobs at the firm.
+
+    The pipeline's model used headings, bold lines and labelled bullets for them,
+    so all three are recognised. A part ends at the next title of its own level or
+    above; a bullet takes its sub-points with it.
+    """
+    lines = summary.splitlines()
+    start = parse_summary_header(summary).end_line
+    out = lines[:start]
+    skip_level: Optional[int] = None
+    skip_indent: Optional[int] = None
+    for line in lines[start:]:
+        heading, bold = HEADING.match(line), BOLD_LINE.match(line)
+        if heading or bold:
+            level = len(heading[1]) if heading else 7
+            if skip_level is None or level <= skip_level:
+                skip_level = level if _is_hiring(heading[2] if heading else bold[1]) else None
+            skip_indent = None
+        if skip_level is not None:
+            continue
+        indent = len(line) - len(line.lstrip())
+        if skip_indent is not None:
+            if line.strip() and indent > skip_indent:
+                continue
+            skip_indent = None
+        bullet = LABELLED_BULLET.match(line)
+        if bullet and _is_hiring(bullet[2] or bullet[3]):
+            skip_indent = indent
+            continue
+        if HIRING_SENTENCE.search(line) and not heading and not bold:
+            kept = [part for part in SENTENCE_END.split(line) if not HIRING_SENTENCE.search(part)]
+            line = " ".join(kept)
+            if not line.strip():
+                continue
+        out.append(line)
+    if out == lines:
         return summary
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).rstrip() + "\n"
+
+
+def public_summary(summary: str, segmentation: Optional[dict] = None, taxonomy: Optional[dict] = None) -> str:
+    """The published text of a summary: no hiring, and a profile in its short form."""
+    if not is_deep_profile(summary):
+        return drop_hiring(summary)
     header = parse_summary_header(summary)
     address = re.search(r"https?://[^\s)\]]+", header.fields.get("Official Webpage", ""))
     homepage = address.group(0) if address else ""

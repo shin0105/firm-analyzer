@@ -11,11 +11,13 @@ Firm Analyzer가 만드는 **기업 요약과 세분류는 AI 언어 모델이 �
 - 기업에 대한 평가·추천·순위가 아니며, 기업의 공식 입장을 대변하지 않습니다.
 - 지원, 채용, 투자, 전문연구요원 편입 등 중요한 결정 전에는 반드시 기업의 공식 채널과 병무청에서 직접 확인하세요.
 
+직원 수와 매출은 사람인, 공시, 보도에 나온 값에 기준 시점을 붙인 것이고, 공개된 값이 없으면 비워 둡니다. 매출은 출처에 따라 별도 기준이거나 연결 기준입니다. 파산·회생·거래정지 표시는 조사한 날까지 확인한 것만 담습니다.
+
 각 요약 파일(`summary.md`)과 화면, CSV 내보내기에는 이 사실을 알리는 표시가 붙으며, 요약 아래에는 근거가 된 검색 결과의 출처가 나열됩니다.
 
 ### 기업 명단
 
-`data/`의 명단은 병무청이 공개한 「전문연구요원 인원배정 현황」 PDF를 변환한 것입니다. 변환 과정에서 누락이나 오기가 생길 수 있으므로 원본 문서가 우선합니다. 최근 명단에서 빠졌다는 표시는 두 해의 업체 이름을 비교한 결과라서, 이름을 바꾼 업체가 빠진 것으로 보일 수 있습니다. 이 프로젝트는 병무청 및 명단에 포함된 어떤 기업과도 관련이 없습니다.
+`data/`의 명단은 병무청이 공개한 「전문연구요원 인원배정 현황」 PDF를 변환한 것입니다. 변환 과정에서 누락이나 오기가 생길 수 있으므로 원본 문서가 우선합니다. 최근 명단에서 빠졌다는 표시는 두 해의 업체 이름을 비교한 결과라서, 이름을 바꾼 업체가 빠진 것으로 보일 수 있습니다. 명단은 한 해에 한 번 나오므로, 화면은 업체마다 병무청의 병역지정업체 검색인 [병역일터](https://work.mma.go.kr)로 연결합니다. 지금 지정 상태는 그곳에서 확인하세요. 이 프로젝트는 병무청 및 명단에 포함된 어떤 기업과도 관련이 없습니다.
 
 ### 보증의 부인
 
@@ -47,11 +49,13 @@ The **firm summaries and classifications produced by Firm Analyzer are generated
 - They are not ratings, recommendations or rankings, and do not represent any company's official position.
 - Before any important decision (applying, hiring, investing, or military alternative-service placement), verify with the company's official channels and the Military Manpower Administration (병무청).
 
+Headcounts and revenue come from 사람인, filings and news, each with its date, and are left empty when nobody publishes them. Bankruptcy, rehabilitation and trading-halt labels cover only what was found on the day of research.
+
 Every `summary.md`, every screen that shows a summary, and every CSV export carries a label saying so, and each summary lists the search results it was based on.
 
 ### Firm lists
 
-The lists in `data/` are conversions of the 「전문연구요원 인원배정 현황」 PDFs published by the Military Manpower Administration. Conversion can introduce omissions or errors; the original documents take precedence. A firm is marked as dropped from the newest list by comparing names, so a firm that changed its name can appear to have left. This project is not affiliated with the Military Manpower Administration or with any company on the lists.
+The lists in `data/` are conversions of the 「전문연구요원 인원배정 현황」 PDFs published by the Military Manpower Administration. Conversion can introduce omissions or errors; the original documents take precedence. A firm is marked as dropped from the newest list by comparing names, so a firm that changed its name can appear to have left. The list is published once a year, so each firm links to [병역일터](https://work.mma.go.kr), the Administration's own search of designated firms: check a firm's current status there. This project is not affiliated with the Military Manpower Administration or with any company on the lists.
 
 ### No warranty
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Assemble a deep-research profile's summary.md (docs/DEEP_RESEARCH.md).
 
-Reads a firm folder's research_log.json, segmentation.json and body.md, then
+Reads a firm folder's research_log.json, segmentation.json, facts.json and body.md, then
 writes summary.md in the layout the viewer and the export already read:
 header (with Researched / Method), the AI notice, the 세분류 block, the body,
 and a source list built from the pages the log says were actually read. The
@@ -22,6 +22,7 @@ from pathlib import Path
 
 from firm_analyzer.config import load_config
 from firm_analyzer.core import segmentation as seg
+from firm_analyzer.core.facts import FACTS_FILE, facts_problems
 from firm_analyzer.notice import AI_NOTICE_MARKDOWN, SOURCES_HEADING
 
 SOURCE_ACTIONS = ("read", "saramin")
@@ -35,6 +36,10 @@ CONFIDENCE_RANK = {"low": 0, "medium": 1, "high": 2}
 #: under taxonomy version 2: it was committed at 2026-11-14 23:52 and the first profile
 #: was started at 23:55, with no change to taxonomy.yml until version 3.
 UNRECORDED_TAXONOMY_VERSION = "2"
+#: Methods whose profiles were written before facts.json existed. Theirs is optional.
+METHODS_WITHOUT_FACTS = ("deep-research-v1", "deep-research-v2")
+#: Sections a profile no longer has (v3).
+HIRING_SECTION = "## 채용·전문연구요원"
 
 
 def header_time(iso: str) -> str:
@@ -108,6 +113,23 @@ def taxonomy_problems(segmentation: dict, log: dict, taxonomy: dict) -> list[str
     return []
 
 
+def record_problems(firm_dir: Path, log: dict, body: str) -> list[str]:
+    """A missing or unusable facts.json, or a hiring section in a profile that has none."""
+    path = firm_dir / FACTS_FILE
+    newer = log["method_version"] not in METHODS_WITHOUT_FACTS
+    problems = []
+    if path.exists():
+        try:
+            problems = facts_problems(json.loads(path.read_text(encoding="utf-8")))
+        except ValueError as error:
+            problems = [f"{FACTS_FILE} is not JSON: {error}"]
+    elif newer:
+        problems = [f"{FACTS_FILE} is missing (use null for a figure nobody publishes)"]
+    if newer and HIRING_SECTION in body:
+        problems.append(f"body.md has a '{HIRING_SECTION}' section; {log['method_version']} has none")
+    return problems
+
+
 def last_relabel(log: dict) -> dict | None:
     """The latest review that changed a label, if any."""
     changed = [r for r in log.get("reviews") or [] if r.get("changed")]
@@ -157,6 +179,9 @@ def main() -> None:
     stale = taxonomy_problems(segmentation, log, taxonomy)
     if stale:
         sys.exit("; ".join(stale))
+    unfit = record_problems(firm_dir, log, body)
+    if unfit:
+        sys.exit("; ".join(unfit))
 
     categories = load_config().get("categories", [])
     names = {c["id"]: c.get("name", c["id"]) for c in categories}

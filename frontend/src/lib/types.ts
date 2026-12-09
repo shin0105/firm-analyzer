@@ -102,6 +102,17 @@ export interface FirmsResponse {
 }
 
 /** One row of `GET /api/firms`: enough to list and filter, no full summary. */
+/** Court and exchange events a reader should know of; see core/facts.py. */
+export type AlertKind = 'bankruptcy' | 'rehabilitation' | 'trading_halt';
+
+/** Checked figures. A null is a figure nobody publishes. */
+export interface FirmFacts {
+  employees: { count: number; as_of: string } | null;
+  /** `eok` is 억원. */
+  revenue: { eok: number; year: number } | null;
+  alerts: { kind: AlertKind; date: string; text: string; url: string }[];
+}
+
 export interface FirmListItem extends ResearchProvenance {
   name: string;
   category_id: string;
@@ -119,6 +130,11 @@ export interface FirmListItem extends ResearchProvenance {
   sector_confidence: string | null;
   job_industry_group: string | null;
   job_industry_sub: string | null;
+  /** Null without a published figure; absent in older snapshots. */
+  employees?: number | null;
+  revenue_eok?: number | null;
+  revenue_year?: number | null;
+  alerts?: AlertKind[];
   /** ~90 characters of summary prose, centred on the search term if any. */
   snippet: string;
 }
@@ -159,6 +175,8 @@ export interface FirmDetail extends ResearchProvenance {
   roster?: RosterStatus | null;
   summary: string;
   segmentation: Segmentation | null;
+  /** Null without facts.json; absent in older snapshots. */
+  facts?: FirmFacts | null;
 }
 
 /** An id/label pair from `taxonomy.yml`. */

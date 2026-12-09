@@ -179,6 +179,10 @@ def test_firm_row_shape(firms_client):
     alpha = firms["알파"]
     assert {k: v for k, v in alpha.items() if k != "snippet"} == {
         "name": "알파",
+        "employees": None,
+        "revenue_eok": None,
+        "revenue_year": None,
+        "alerts": [],
         "category_id": "ai_ml",
         "category": "AI/Machine Learning",
         "address": "서울",
@@ -515,11 +519,12 @@ DEEP_SUMMARY = """# 엡실론
   - 이 하위 항목도 분류 설명이다.
 - 매출: 2025년 58억원(사람인 카드 기준). 주요 고객은 확인하지 못했다.
 - 주소: 사람인 카드와 홈페이지가 같다(아래 '확인하지 못한 것' 참고).
+- 제품 페이지(https://epsilon.example/product, 2026-11 기준): 제품 3종.
+- 회사 소개: https://about.epsilon.example/ (스크립트로만 렌더링되어 읽지 못함).
 
 ## 채용·전문연구요원
 
-- 자체 채용 페이지(https://epsilon.example/careers, 2026-11 기준): 공고 3건.
-- 채용 사이트: https://jobs.epsilon.example/ (스크립트로만 렌더링되어 읽지 못함).
+- 열린 공고 3건: https://epsilon.example/careers
 
 ## 확인하지 못한 것
 
@@ -539,7 +544,7 @@ def test_public_edition_is_short_and_shows_no_bookkeeping():
 
     text = public_summary(DEEP_SUMMARY)
     shown = re.sub(r"\]\([^)\s]+\)", "]", text.split("## 한줄 요약", 1)[1])
-    for hidden in ("http", "session", "taxonomy", "규칙", "분류", "예전 요약", "스크립트", "카드", "확인하지 못한 것", "임직원"):
+    for hidden in ("http", "session", "taxonomy", "규칙", "분류", "예전 요약", "스크립트", "카드", "확인하지 못한 것", "임직원", "공고"):
         assert hidden not in shown
     assert "Method" not in text and "Researched" not in text
     assert "- 영상 AI를 만드는 회사다." in text
@@ -547,8 +552,8 @@ def test_public_edition_is_short_and_shows_no_bookkeeping():
     assert "2025년 58억원(사람인 기준). 주요 고객은 확인하지 못했다." in text
     assert "- 주소: 사람인과 홈페이지가 같다." in text
     # Addresses are links on words, and every source is still reachable.
-    assert "[자체 채용 페이지](https://epsilon.example/careers)(2026-11 기준): 공고 3건." in text
-    assert "[채용 사이트](https://jobs.epsilon.example/)" in text
+    assert "[제품 페이지](https://epsilon.example/product)(2026-11 기준): 제품 3종." in text
+    assert "[회사 소개](https://about.epsilon.example/)" in text
     assert text.rstrip().endswith(
         "[회사 홈페이지](https://epsilon.example/ko) · [한국경제](https://www.hankyung.com/article/1) · "
         "[한국경제 2](https://www.hankyung.com/article/2) · "
@@ -561,6 +566,90 @@ def test_public_edition_leaves_other_summaries_alone():
 
     plain = "# 알파\n\n**Address:** 서울\n\n- 예전 요약, https://a.example\n"
     assert public_summary(plain) == plain
+
+
+PIPELINE_SUMMARY = """# 제타
+
+**Address:** 서울
+
+### 제타 요약
+
+1. **사업 분야**
+   - AI 채용 플랫폼과 인사 시스템을 만든다.
+   - 병역특례 지정 업체다. 본사는 서울에 있다.
+
+2. **채용 정보**
+   - 백엔드 개발자를 찾는다.
+   - 근무지는 서울이다.
+
+3. **기술**
+   - 추천 모델
+
+### 채용 및 복지
+- 연봉 협의
+
+### 연혁
+- 2020년 설립
+"""
+
+
+def test_public_edition_drops_hiring_from_pipeline_summaries():
+    from firm_analyzer.web.public_edition import public_summary
+
+    text = public_summary(PIPELINE_SUMMARY)
+    for hidden in ("채용 정보", "백엔드", "근무지", "복지", "연봉", "병역특례"):
+        assert hidden not in text
+    # A firm that sells recruiting software keeps its business.
+    for kept in ("AI 채용 플랫폼과 인사 시스템을 만든다.", "본사는 서울에 있다.", "추천 모델", "2020년 설립"):
+        assert kept in text
+
+
+FACTS = {
+    "employees": {"count": 162, "as_of": "2026-09"},
+    "revenue": {"eok": 131.0, "year": 2025},
+    "alerts": [{"kind": "trading_halt", "date": "2025-08", "text": "거래정지", "url": "https://news.example/1"}],
+}
+
+
+def test_facts_reach_the_list_the_detail_and_the_csv(monkeypatch, catalog, tmp_path):
+    from firm_analyzer.web import static_site
+
+    client = make_client(monkeypatch, catalog)
+    (catalog / "ai_ml" / "알파" / "facts.json").write_text(json.dumps(FACTS), encoding="utf-8")
+    rows = {row["name"]: row for row in client.get("/api/firms").get_json()["firms"]}
+    alpha = rows.pop("알파")
+    assert (alpha["employees"], alpha["revenue_eok"], alpha["revenue_year"], alpha["alerts"]) == (
+        162, 131.0, 2025, ["trading_halt"])
+    for row in rows.values():
+        assert (row["employees"], row["revenue_eok"], row["revenue_year"], row["alerts"]) == (None, None, None, [])
+    assert client.get("/api/firms/ai_ml/알파").get_json()["facts"] == FACTS
+
+    csv = client.get("/api/export.csv").data.decode("utf-8-sig").splitlines()
+    header = csv[0].split(",")
+    assert header.index("employees_as_of") == header.index("employees") + 1
+    assert any("162,2026-09,131.0,2025,trading_halt" in line for line in csv)
+
+    static_site.export_site(tmp_path / "site")
+    published = json.loads((tmp_path / "site" / "data" / "firms.json").read_text(encoding="utf-8"))["firms"]
+    assert next(row for row in published if row["name"] == "알파")["employees"] == 162
+
+
+@pytest.mark.parametrize("change", [
+    {"employees": {"count": "51~300", "as_of": "2026-09"}},
+    {"employees": {"count": 10}},
+    {"employees": {"count": 10, "as_of": "작년"}},
+    {"revenue": {"eok": -1, "year": 2025}},
+    {"alerts": [{"kind": "rumour", "date": "2026-01", "text": "x", "url": "https://a.example"}]},
+    {"alerts": [{"kind": "bankruptcy", "date": "2026-01", "text": "x", "url": ""}]},
+    {"hiring": True},
+])
+def test_unusable_facts_are_not_shown(change):
+    from firm_analyzer.core.facts import facts_problems, usable_facts
+
+    assert facts_problems(FACTS) == []
+    assert facts_problems({}) == []
+    assert facts_problems({**FACTS, **change})
+    assert usable_facts({**FACTS, **change}) is None
 
 
 def test_static_site_publishes_the_short_edition(monkeypatch, catalog, tmp_path):

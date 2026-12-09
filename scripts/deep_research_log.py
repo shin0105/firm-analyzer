@@ -27,7 +27,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-METHOD_VERSION = "deep-research-v2"
+METHOD_VERSION = "deep-research-v3"
 MODEL = "claude-opus-5-5"
 OPERATOR = "claude-code-session"
 LOG_NAME = "research_log.json"

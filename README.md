@@ -55,8 +55,8 @@ from this repository and hosted on Vercel. Nothing to install, no sign-in.
 | | |
 |---|---|
 | **Status** | [![Live demo](https://img.shields.io/website?url=https%3A%2F%2Ffirm-analyzer.vercel.app&label=firm-analyzer.vercel.app&up_message=online&down_message=offline)](https://firm-analyzer.vercel.app) |
-| **Published data** | AI summaries of 1,085 firms (mostly in Seoul), and a map of every firm on the 인원배정 list |
-| **Last deployed** | 2026-11-14 |
+| **Published data** | AI profiles of 897 labs on the 2026 인원배정 list (685 researched in depth, 212 with a short older summary), 413 firms that dropped off the list in a separate view, and a map of the whole list |
+| **Last deployed** | 2026-12-09 |
 | **How it updates** | Frontend changes merged into `main` deploy automatically. New data is made on the maintainer's machine, uploaded as a snapshot and deployed from there (see [Deploy your own copy](#deploy-your-own-copy)). |
 
 ### Using the site

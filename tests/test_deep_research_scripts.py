@@ -54,8 +54,27 @@ def roster(rows):
     return pd.DataFrame(rows, columns=["업종구분", "업체명", "소재지"])
 
 
-def test_new_logs_are_v2(firm_dir):
-    assert read_log(firm_dir)["method_version"] == "deep-research-v2"
+def test_new_logs_are_v3(firm_dir):
+    assert read_log(firm_dir)["method_version"] == "deep-research-v3"
+
+
+def test_a_new_profile_needs_facts_and_no_hiring_section(firm_dir):
+    log = read_log(firm_dir)
+    assert "facts.json is missing" in render.record_problems(firm_dir, log, "")[0]
+    facts = {"employees": {"count": 12, "as_of": "2026-12"}, "revenue": None, "alerts": []}
+    (firm_dir / "facts.json").write_text(json.dumps(facts), encoding="utf-8")
+    assert render.record_problems(firm_dir, log, "## 사업 분야\n") == []
+    assert "채용" in render.record_problems(firm_dir, log, "## 채용·전문연구요원\n")[0]
+    facts["employees"]["count"] = "51~300"
+    (firm_dir / "facts.json").write_text(json.dumps(facts), encoding="utf-8")
+    assert "employees.count" in render.record_problems(firm_dir, log, "")[0]
+    (firm_dir / "facts.json").write_text("{", encoding="utf-8")
+    assert "not JSON" in render.record_problems(firm_dir, log, "")[0]
+
+
+def test_older_profiles_render_without_facts(firm_dir):
+    log = {**read_log(firm_dir), "method_version": "deep-research-v2"}
+    assert render.record_problems(firm_dir, log, "## 채용·전문연구요원\n") == []
 
 
 def test_script_read_is_cited_as_the_page(firm_dir):
@@ -196,7 +215,7 @@ def test_run_log_shows_identity(firm_dir, tmp_path):
     run_log("run-log", tmp_path)
     table = (tmp_path / "RUN_LOG.md").read_text(encoding="utf-8")
     assert "| identity | relabelled |" in table
-    assert "| deep-research-v2 | medium | – |" in table
+    assert "| deep-research-v3 | medium | – |" in table
 
 
 CURRENT_TAXONOMY = str(seg.load_taxonomy()["version"])

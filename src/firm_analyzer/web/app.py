@@ -27,8 +27,10 @@ from firm_analyzer.config import load_config, save_config, get_default_config, r
 from firm_analyzer.core import roster
 from firm_analyzer.core import segmentation as seg
 from firm_analyzer.llm import PROVIDER_IDS, describe_providers, resolve_provider_id
+from firm_analyzer.core.facts import facts_row
 from firm_analyzer.core.results import (
     listed_firms,
+    load_facts,
     load_json,
     parse_summary_header,
     plain_text,
@@ -357,6 +359,7 @@ def search_firms(config: dict, filters: dict, taxonomy: Optional[dict]) -> tuple
             "sector_confidence": (seg_record.get("confidence") or {}).get("sector") or None,
             "job_industry_group": job.get("group") or None,
             "job_industry_sub": job.get("sub") or None,
+            **facts_row(load_facts(firm.path)),
             **research_provenance(header),
             "snippet": snippet(plain_text(summary_body(text, segmentation, taxonomy)), filters["q"]),
         }))
@@ -516,6 +519,7 @@ def firm_detail(category_id, firm_name):
         "roster": _roster_status(config, firm_dir),
         "summary": text,
         "segmentation": segmentation if isinstance(segmentation, dict) else None,
+        "facts": load_facts(firm_dir),
         **research_provenance(header),
     })
 

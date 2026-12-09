@@ -9,6 +9,7 @@ Layout, one folder per firm::
         raw_search.json     # the Tavily response the summary was built from
         webpage.json        # optional: verified official webpage
         segmentation.json   # optional: multi-axis taxonomy record
+        facts.json          # optional: headcount, revenue and dated events (core/facts.py)
 
 The folders are the source of truth. The `<category>_firms.csv` files next to
 them are append-only side outputs and drift, so anything that needs the full
@@ -24,6 +25,7 @@ from pathlib import Path
 from typing import Any, Iterable, Iterator, Optional
 
 from firm_analyzer.core import segmentation as seg
+from firm_analyzer.core.facts import FACTS_FILE, facts_columns, usable_facts
 from firm_analyzer.core.roster import DROPPED, UNLISTED, RosterIndex, firm_key
 from firm_analyzer.notice import AI_NOTICE_MARKDOWN, NOTICE_MARKER, SOURCES_HEADING
 
@@ -71,6 +73,11 @@ def load_json(path: Path) -> Optional[Any]:
             return json.load(handle)
     except (OSError, ValueError):
         return None
+
+
+def load_facts(firm_dir: Path) -> Optional[dict]:
+    """The firm's checked figures, or None without a usable facts.json."""
+    return usable_facts(load_json(firm_dir / FACTS_FILE))
 
 
 def read_text(path: Path) -> str:
@@ -268,6 +275,7 @@ def firm_record(
         # When the labels were last changed by a later review (e.g. a new taxonomy).
         "relabelled_at": header.fields.get("Relabelled", ""),
     }
+    record.update(facts_columns(load_facts(firm_dir)))
     record.update(seg.segmentation_columns(segmentation or {}))
     return record
 
