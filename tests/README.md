@@ -50,6 +50,38 @@ to overwrite, row-count warnings), compare, the active-list choice, a full
 parse of the 2026 PDF in `data/`, and the `/api/rosters` endpoints. Also the
 fallback of client-side routes to the built frontend.
 
+### test_hiring.py
+The 채용 공고 crawler and its analysis (`firm-hiring`), with no network: both
+boards' list and posting pages read from fixtures in their shape (paging, a
+page of another shape refused), contact names, phone numbers and e-mail
+addresses never stored, 직무·역량·업무 유형 labels and the shipped
+`job_roles.yml`, joining postings to the list (company part, several labs,
+aliases, never a prefix), the store (first seen, closing, retention, an
+unreachable board left alone), statistics, the crawl against fake boards
+(posting pages read once, failures, dry run, relabel), the CLI, `/api/hiring`,
+posting counts on firm rows, and the static export leaving the postings' text
+out unless `hiring.public_excerpts` is set.
+
+### test_polite_fetch.py
+The crawlers' HTTP client: robots.txt read once per site and obeyed, the pause
+between two requests to the same site, one retry on a server error and none on
+a refusal, error messages that carry no query, the replaceable User-Agent, and
+UTF-8 or CP949 decoding. A fake session and clock, so no network and no waiting.
+
+### test_listparse.py
+`firm-list`: reading CSV (UTF-8, CP949), TSV, JSON, XLSX and PDF lists, finding
+the name and address columns by header and by content, title rows and files
+without a header, address spellings (시·도, 시·군·구), 총괄배정 and seat counts,
+the analysis (companies with several labs, counts by region and kind), the CLI,
+and the real 2026 CSV and PDF in `data/`.
+
+### test_roster_web.py
+Finding and fetching the yearly list on 병역일터 (`firm-roster find`, `fetch`,
+`designated`) against inline pages and a fake session: the notice board, the
+attachment, the directory of designated firms and a firm page without its
+phone and fax numbers, refusing a download from another host or of another
+type, robots.txt, and `import roster` not loading the network code.
+
 ### test_web_api.py
 The Flask API through its test client: results and export endpoints, firm
 search (`q`, each filter, 400 on unknown ids) and firm detail, including the

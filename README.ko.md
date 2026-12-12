@@ -38,6 +38,7 @@ AI가 요약·분류해 한눈에 보여 주는 도구입니다.
 - [빠른 시작](#빠른-시작)
 - [직접 배포하기](#직접-배포하기)
 - [전문연 명단 업데이트](#전문연-명단-업데이트)
+- [채용 공고](#채용-공고)
 - [파이프라인 실행](#파이프라인-실행)
 - [설정](#설정)
 - [참고: 명령어와 API](#참고-명령어와-api)
@@ -64,6 +65,7 @@ Vercel에서 호스팅됩니다. 설치나 로그인 없이 바로 사용할 수
 | **개요** (`/`) | 요약된 기업이 분야별로 어떻게 나뉘는지, 인원배정 명단이 관할 지방병무청별로 어떻게 퍼져 있는지 봅니다. 각 줄을 누르면 해당 분야나 지역으로 이동합니다. **CSV 내려받기**로 요약된 전체 기업을 CSV 한 파일로 받을 수 있습니다. |
 | **배정 지도** (`/firms`) | 인원배정 명단 전체를 지도에서 보고, 지역별로 거르거나 업체명·주소로 검색합니다. 위치는 주소로 추정한 근사값입니다. |
 | **업체 요약** (`/summary`) | 기업 이름과 요약 내용을 검색하고(어느 화면에서든 `/` 키) 카테고리·산업 섹터·기술 버티컬로 좁힌 뒤, 기업을 눌러 요약과 근거 출처를 읽습니다. 검색어는 목록과 요약에 형광펜으로 표시되고, **지도에서 보기**로 해당 기업을 지도에서 엽니다. |
+| **채용 공고** (`/hiring`) | 명단 업체의 공고와 병역일터·알앤디잡 전문연구요원 채용관의 열린 공고를 직무별로 봅니다. 직무를 고르면 그 직무의 공고가 요구하는 역량, 하는 일, 학력·경력 조건이 나옵니다. 공고마다 원문 링크가 있고, 공고가 있는 업체는 업체 요약 목록에 **채용** 표시가 붙으며 업체 화면에 그 업체의 공고가 나옵니다. |
 | **이용 안내** (`/about`) | AI가 작성한 내용의 성격과 한계, 정정·삭제 요청 방법을 안내합니다. |
 
 검색 조건은 URL에 남기 때문에 즐겨찾기하거나 공유할 수 있습니다. 예:
@@ -104,6 +106,9 @@ flowchart TD
   나열됩니다.
 - **백그라운드 작업.** 필터·요약·세분류가 별도 프로세스로 실행되며 실시간 로그,
   진행률, 취소 버튼을 제공합니다.
+- **채용 공고.** `firm-hiring crawl`이 병역일터와 알앤디잡을 읽어 명단 업체의 공고와
+  전문연구요원 공고를 모으고, 공고마다 직무·요구 역량·업무 유형을 붙입니다. AI 모델 없이
+  낱말 목록으로 분류합니다. [채용 공고](#채용-공고)를 참고하세요.
 - **정적 사이트 배포.** 명령어 하나로 읽기 전용 뷰어를 스냅샷으로 만들어 서버 없이
   호스팅할 수 있습니다.
 
@@ -241,6 +246,30 @@ uv run firm-roster import list.csv --year 2027 --overwrite  # CSV (UTF-8 또는 
 uv run firm-roster import scan.pdf --year 2027 --method llm --provider gemini
 ```
 
+**병역일터에서 명단 받기.** 병무청은 해마다 12월 말에 병역일터 공지사항에 명단을
+올립니다. 아래 명령은 그 게시판을 읽습니다.
+
+```bash
+uv run firm-roster find                    # 가장 최근 인원배정 공지와 첨부 파일
+uv run firm-roster fetch --year 2027 --import   # 내려받아 가져오고 사용 명단으로 지정
+uv run firm-roster designated              # 병역일터 지정업체 목록 -> data/designated_<날짜>.csv
+```
+
+`fetch`는 그 해 명단이 올라오기 전에는 종료 코드 1로 끝나고, `--dry-run`을 주면 무엇을
+받을지만 보여 줍니다.
+
+**아무 기업 목록이나 읽기.** `firm-list`는 CSV, TSV, XLSX, JSON, PDF를 형식에 상관없이
+읽어 업체명 열과 주소 열을 찾고, 행마다 회사 이름·연구소·법인 형태·시도·시군구로 나눕니다.
+
+```bash
+uv run firm-list columns list.xlsx         # 어느 열을 무엇으로 읽었는지
+uv run firm-list parse list.csv -o parsed.csv
+uv run firm-list analyze                   # 사용 중인 명단의 시도·업종구분·관할청별 수
+```
+
+두 도구와 그 뒤의 Python 함수는 [docs/LIST_TOOLS.md](docs/LIST_TOOLS.md)(영어)에 있습니다.
+`.xlsx`를 읽으려면 기본으로 설치되지 않는 `openpyxl`이 필요합니다(`uv add openpyxl`).
+
 사용 중인 명단은 `config.yml`의 `data.roster`입니다. 비어 있으면 `data/`에서 가장 최신
 연도의 `<연도>_전문연구요원_인원배정.csv`를 사용합니다. 연도 간 기업은 이름으로
 대조하며, (주)/㈜/주식회사 같은 법인 표기와 띄어쓰기는 무시합니다. 따라서 연구소 이름이
@@ -250,6 +279,26 @@ uv run firm-roster import scan.pdf --year 2027 --method llm --provider gemini
 다시 만드세요. `--env-file`이 중요합니다. 이 명령은 `KAKAO_REST_API_KEY`를 환경 변수에서만
 읽기 때문에, 빠뜨리면 모든 기업이 지역 단위의 대략적인 좌표로 표시됩니다.
 [docs/GEOCODING.md](docs/GEOCODING.md)를 참고하세요.
+
+## 채용 공고
+
+```bash
+uv run firm-hiring crawl      # 병역일터와 알앤디잡 읽기 (처음에는 5분쯤)
+uv run firm-hiring stats      # 직무·역량·업무 유형 통계
+uv run firm-hiring show 빅밸류 # 한 업체의 공고
+```
+
+키가 필요 없습니다. 게시판이 전문연구요원 공고로 표시했거나 업체가 사용 중인 명단에
+있는 공고만 남겨 `firm_results/_hiring/postings.json`에 저장하고, 앱의 **채용 공고**
+화면에 보여 줍니다. 다음 수집부터는 처음 보는 공고의 페이지만 읽습니다. 요청 사이에
+간격을 두고 `robots.txt`를 따르며, 담당자 이름·전화번호·이메일은 저장하지 않습니다.
+
+`firm-export-site`는 공고의 사실·분류·링크만 공개하고 공고 본문은 넣지 않습니다. 사이트의
+**데이터 기준**이 오래되지 않도록 내보내기 전에 `firm-hiring crawl`을 먼저 실행하세요.
+
+어떤 채용 사이트를 검토했고 왜 이 둘을 쓰는지, 공고를 명단과 어떻게 맞추는지, 직무와
+역량을 어떻게 붙이는지(`src/firm_analyzer/hiring/job_roles.yml`), 데이터 형식은
+[docs/HIRING.md](docs/HIRING.md)(영어)에 있습니다.
 
 ## 파이프라인 실행
 
@@ -310,7 +359,9 @@ cp config.example.yml config.yml
 | 명령어 | 용도 |
 |--------|------|
 | `firm-app` | 웹 서버(API, 빌드된 프론트엔드, 지도) |
-| `firm-roster` | 인원배정 명단 가져오기·목록·비교·지정 |
+| `firm-roster` | 인원배정 명단 가져오기·목록·비교·지정, 병역일터에서 명단 찾기·받기, 지정업체 목록 저장 |
+| `firm-list` | 기업 목록(CSV, TSV, XLSX, JSON, PDF) 읽기, 이름·주소 나누기, 요약 |
+| `firm-hiring` | 채용 공고 수집, 직무·역량 분류, 통계 |
 | `firm-filter` | 사용 중인 명단에 지역 필터 적용 |
 | `firm-summarize` | 검색, 요약, 세분류 |
 | `firm-segment` | 세분류 기능 이전에 요약된 기업 세분류 |
@@ -340,7 +391,8 @@ cp config.example.yml config.yml
 | `/api/rosters/compare` | GET | `?base=&target=`: 추가·삭제·유지된 기업 |
 | `/api/rosters/compare.csv` | GET | 위 결과의 한쪽(`part=added\|removed`)을 CSV로 |
 | `/api/rosters/<name>/download` | GET | 명단 다운로드 |
-| `/api/results/summary` | GET | 카테고리별 기업 수 |
+| `/api/results/summary` | GET | 카테고리별 기업 수, 그리고 요약과 채용 공고를 마지막으로 갱신한 때(`overview.updated`) |
+| `/api/hiring` | GET | 수집한 채용 공고, 출처 게시판, 직무·역량 통계 |
 | `/api/results/<category_id>` | GET | 카테고리의 기업과 전체 요약 |
 | `/api/firms` | GET | 카테고리 통합 검색: `q`, `category`, `sector`, `vertical`, `business_model`, `confidence`, `segmented` |
 | `/api/firms/<category_id>/<firm_name>` | GET | 기업 한 곳의 `summary.md`와 세분류 |
@@ -366,6 +418,9 @@ cp config.example.yml config.yml
 - **정적 사이트:** `firm-export-site`는 요약, 세분류, CSV, 지도를
   `frontend/static-site/`(Git 제외)에 씁니다. 이를 배포하면 공개됩니다. 수집한 웹
   페이지와 Kakao JavaScript 키를 제외한 모든 키는 기록되지 않습니다.
+- **채용 공고:** `firm_results/_hiring/`에 담당자 이름·전화번호·이메일 없이 저장합니다.
+  정적 사이트에는 공고의 사실·분류·링크만 들어가고, 담당업무·자격요건·우대사항 문장은
+  `hiring.public_excerpts`를 켜지 않는 한 내 컴퓨터에만 남습니다.
 - **Kakao:** `KAKAO_JS_API_KEY`는 브라우저로 전달되므로 Kakao 콘솔에서 내 도메인으로
   제한하세요. `KAKAO_REST_API_KEY`는 서버에만 남습니다.
 - **Supabase:** `firm-supabase-sync`는 AI 생성 표시가 붙은 요약을 올리며,
@@ -380,6 +435,8 @@ cp config.example.yml config.yml
 | [Vercel 배포](docs/VERCEL_DEPLOY.ko.md) · [English](docs/VERCEL_DEPLOY.md) | 읽기 전용 뷰어 공개하기 |
 | [엔진 가이드](docs/ENGINES_GUIDE.md) | 모든 CLI 엔진(영어·한국어 병기) |
 | [세분류 방법](docs/segmentation.md) | 다섯 가지 분류 축과 비슷한 기업을 구분하는 방법 (영어) |
+| [채용 공고](docs/HIRING.md) | 쓸 수 있는 채용 사이트, 수집기, 직무·역량 분석 (영어) |
+| [명단 도구](docs/LIST_TOOLS.md) | 기업 목록 읽기, 병역일터에서 그 해 명단 찾기 (영어) |
 | [기업 데이터 형식](docs/FIRM_DATA_FORMAT.md) | 내 기업 목록 CSV 사용하기 (영어) |
 | [지오코딩](docs/GEOCODING.md) · [Kakao 지도 설정](docs/KOREAN_MAPS_SETUP.md) | 지도 좌표와 Kakao 키 (영어) |
 | [Supabase](docs/SUPABASE_SETUP.md) | 결과를 데이터베이스에 동기화 (영어) |
@@ -390,7 +447,8 @@ cp config.example.yml config.yml
 
 ```
 src/firm_analyzer/
-  core/        필터, 요약, 명단, 세분류, 내보내기, 파서, 지오코딩
+  core/        필터, 요약, 명단, 목록 읽기, 세분류, 내보내기, 파서, 지오코딩
+  hiring/      채용 공고 수집, 명단과 맞추기, 직무·역량 분류(job_roles.yml)
   llm/         OpenAI, Claude, Gemini, GitHub Models를 감싼 공통 인터페이스
   web/         Flask API, 작업 실행기, 정적 사이트 내보내기, 지도 템플릿
   notice.py    AI 생성 표시와 프롬프트 작성 원칙

@@ -2,7 +2,8 @@ import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronRight, Download, Play, RotateCw } from 'lucide-react';
 import { STATIC_SITE } from '../lib/api';
-import { exportCsvUrl, getResultsSummary, getTaxonomy } from '../lib/data';
+import { exportCsvUrl, getHiring, getResultsSummary, getTaxonomy } from '../lib/data';
+import { SOFT_SKILL_GROUP, formatStamp } from '../lib/hiring';
 import { useAsync } from '../lib/useAsync';
 import { parseResultsSummary, type ResultsOverview, type Taxonomy } from '../lib/types';
 import { categoryViews, type CategoryView } from '../lib/categories';
@@ -19,6 +20,9 @@ const REGION_ROWS = 7;
 
 /** 사람인 업종 shown as their own bar. */
 const JOB_ROWS = 10;
+
+/** 직무 shown on the 채용 공고 card; the rest are on its page. */
+const ROLE_ROWS = 6;
 
 function Skeleton({ className, width }: { className: string; width?: string }) {
   return <div className={cx('skeleton', className)} style={width ? { width } : undefined} aria-hidden="true" />;
@@ -229,6 +233,61 @@ function JobIndustryCard({ overview, taxonomy }: { overview: ResultsOverview; ta
   );
 }
 
+/** What the listed firms are hiring for right now; nothing until a crawl has run. */
+function HiringCard() {
+  const hiring = useAsync(() => getHiring()).data;
+  if (!hiring || hiring.stats.open === 0) return null;
+  const roles = hiring.stats.roles.slice(0, ROLE_ROWS);
+  const max = Math.max(1, ...roles.map((role) => role.postings));
+  return (
+    <section aria-labelledby="hiring-heading" className="card">
+      <div className="mb-3 flex items-baseline justify-between gap-3">
+        <h2 id="hiring-heading" className="section-title">
+          지금 열린 채용 공고
+        </h2>
+        <span className="caption whitespace-nowrap">
+          {formatCount(hiring.stats.open)}건 · {formatStamp(hiring.fetched_at)} 수집
+        </span>
+      </div>
+      <ul className="grid gap-0.5">
+        {roles.map((role) => (
+          <li key={role.id}>
+            <Link
+              to={`/hiring?role=${encodeURIComponent(role.id)}`}
+              className="group -mx-1.5 grid grid-cols-[minmax(0,1fr)_5.5rem_2.25rem] items-center gap-2.5 rounded-lg px-1.5 py-1 text-[13px] hover:bg-canvas"
+            >
+              <span className="min-w-0 truncate">
+                {role.name}
+                <span className="ml-1.5 text-xs text-meta">
+                  {role.skills
+                    .filter((skill) => skill.group !== SOFT_SKILL_GROUP)
+                    .slice(0, 3)
+                    .map((skill) => skill.name)
+                    .join(' · ')}
+                </span>
+              </span>
+              <span className="relative h-3">
+                <span
+                  className="absolute inset-y-0 left-0 rounded-r-[3px] bg-ink-2 group-hover:bg-pen"
+                  style={{ width: `${(role.postings / max) * 100}%` }}
+                />
+              </span>
+              <span className="text-right font-mono text-xs tabular-nums">{formatCount(role.postings)}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <p className="caption mt-2">
+        <b>그림 3.</b> 직무별 열린 공고 수 · 전문연구요원 공고 {formatCount(hiring.stats.senmun)}건 · 명단 업체{' '}
+        {formatCount(hiring.stats.listed_firms)}곳
+      </p>
+      <Link className="link mt-4 inline-block text-[13.5px]" to="/hiring">
+        채용 공고와 직무별 요구 역량 보기
+      </Link>
+    </section>
+  );
+}
+
 function ExamplesCard() {
   return (
     <section aria-labelledby="examples-heading" className="card">
@@ -432,6 +491,7 @@ export default function Dashboard() {
           <ExamplesCard />
         </div>
         <div className="grid gap-4">
+          <HiringCard />
           {overview && taxonomy.data && <JobIndustryCard overview={overview} taxonomy={taxonomy.data} />}
           <RegionCard />
         </div>

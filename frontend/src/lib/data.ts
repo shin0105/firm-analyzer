@@ -5,6 +5,7 @@ import type {
   FirmListItem,
   FirmListResponse,
   FirmQuery,
+  HiringResponse,
   ResultsSummaryResponse,
   Taxonomy,
 } from './types';
@@ -162,4 +163,45 @@ export async function getFirmDetail(categoryId: string, name: string): Promise<F
   }
   const path = `/api/firms/${encodeURIComponent(categoryId)}/${encodeURIComponent(name)}`;
   return (await api.get<FirmDetail>(path)).data;
+}
+
+const NO_HIRING: HiringResponse = {
+  fetched_at: null,
+  sources: [],
+  roles: [],
+  stats: {
+    open: 0,
+    closed: 0,
+    senmun: 0,
+    listed_firms: 0,
+    overall: { postings: 0, senmun: 0, firms: 0, detailed: 0, skills: [], education: {}, career: {} },
+    roles: [],
+  },
+  postings: [],
+};
+
+let hiring: Promise<HiringResponse> | null = null;
+
+/**
+ * Crawled job postings with their 직무·역량 figures, fetched once and shared by the
+ * 채용 공고 page and the firm pages. A snapshot written before postings existed has
+ * no `hiring.json` (the host answers with the app's HTML); that reads as "none yet".
+ */
+export function getHiring(fresh = false): Promise<HiringResponse> {
+  if (fresh) hiring = null;
+  hiring ??= (
+    STATIC_SITE
+      ? axios
+          .get<HiringResponse>(`${DATA}/hiring.json`)
+          .then((res) => (Array.isArray(res.data?.postings) ? res.data : NO_HIRING))
+          .catch((err: unknown) => {
+            if (axios.isAxiosError(err) && err.response?.status === 404) return NO_HIRING;
+            throw err;
+          })
+      : api.get<HiringResponse>('/api/hiring').then((res) => res.data)
+  ).catch((err: unknown) => {
+    hiring = null; // let a retry fetch it again
+    throw err;
+  });
+  return hiring;
 }

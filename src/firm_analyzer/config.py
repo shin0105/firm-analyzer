@@ -129,6 +129,18 @@ def get_default_config():
             "context": "",
         },
         "output": {"directory": "firm_results", "create_csv_summary": True},
+        # 채용 공고 crawl (`firm-hiring crawl`, see docs/HIRING.md). The same
+        # defaults live in firm_analyzer.hiring.store.DEFAULTS.
+        "hiring": {
+            # Seconds between two requests to the same job board.
+            "delay_seconds": 1.5,
+            # Also read 알앤디잡's general R&D listing; only postings of listed firms are kept.
+            "include_general": True,
+            # Days a posting stays after it left its board.
+            "retain_days": 180,
+            # Publish the postings' own sentences on the static site.
+            "public_excerpts": False,
+        },
     }
 
 def load_config():

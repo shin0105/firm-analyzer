@@ -10,6 +10,7 @@ import {
   Link,
 } from 'react-router-dom';
 import {
+  BriefcaseBusiness,
   ChevronDown,
   Compass,
   FileText,
@@ -31,9 +32,14 @@ import SummaryViewer from './pages/SummaryViewer';
 import Rosters from './pages/Rosters';
 import Pipeline from './pages/Pipeline';
 import About from './pages/About';
+import Hiring from './pages/Hiring';
 import { AiLine } from './components/AiNotice';
 import { STATIC_SITE } from './lib/api';
+import { getResultsSummary } from './lib/data';
 import { cx } from './lib/format';
+import { formatStamp } from './lib/hiring';
+import { parseResultsSummary, type DataUpdated } from './lib/types';
+import { useAsync } from './lib/useAsync';
 import { setTheme, useTheme } from './lib/theme';
 
 interface NavItem {
@@ -50,6 +56,7 @@ const PUBLIC_NAV: NavItem[] = [
   { to: '/', label: '개요', short: '개요', title: '개요', icon: House },
   { to: '/firms', label: '배정 지도', short: '지도', title: '인원배정 업체 지도', icon: MapPinned },
   { to: '/summary', label: '업체 요약', short: '업체', title: '업체 요약', icon: FileText },
+  { to: '/hiring', label: '채용 공고', short: '채용', title: '채용 공고와 직무 분석', icon: BriefcaseBusiness },
   { to: '/about', label: '이용 안내', short: '안내', title: '이용 안내 및 면책 조항', icon: Info },
 ];
 
@@ -271,7 +278,7 @@ function BottomTabs() {
       aria-label="주요 메뉴"
       className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-card pb-[env(safe-area-inset-bottom)] md:hidden"
     >
-      <ul className="grid grid-cols-4">
+      <ul className="grid" style={{ gridTemplateColumns: `repeat(${PUBLIC_NAV.length}, minmax(0, 1fr))` }}>
         {PUBLIC_NAV.map(({ to, short, icon: Icon }) => (
           <li key={to}>
             <NavLink
@@ -295,6 +302,35 @@ function BottomTabs() {
         ))}
       </ul>
     </nav>
+  );
+}
+
+let updatedOnce: Promise<DataUpdated | null> | null = null;
+
+/** When the data was last refreshed. It changes with a crawl or a deploy, so one fetch per visit. */
+function loadUpdated(): Promise<DataUpdated | null> {
+  updatedOnce ??= getResultsSummary()
+    .then((summary) => parseResultsSummary(summary).overview?.updated ?? null)
+    .catch(() => {
+      updatedOnce = null;
+      return null;
+    });
+  return updatedOnce;
+}
+
+/** "업체 요약 2026-12-09 · 채용 공고 2026-12-12 23:16": under every page, so no figure is read as today's. */
+function DataStamp() {
+  const updated = useAsync(loadUpdated).data;
+  const parts = [
+    updated?.profiles && `업체 요약 ${formatStamp(updated.profiles)}`,
+    updated?.hiring && `채용 공고 ${formatStamp(updated.hiring)}`,
+    updated?.snapshot && `사이트 반영 ${formatStamp(updated.snapshot)}`,
+  ].filter(Boolean);
+  if (parts.length === 0) return null;
+  return (
+    <p className="caption mt-1.5">
+      <b>데이터 기준</b> {parts.join(' · ')} (KST)
+    </p>
   );
 }
 
@@ -367,6 +403,7 @@ function Shell() {
             <Route path="/" element={<Dashboard />} />
             <Route path="/firms" element={<FirmResults />} />
             <Route path="/summary" element={<SummaryViewer />} />
+            <Route path="/hiring" element={<Hiring />} />
             <Route path="/about" element={<About />} />
             {!STATIC_SITE && (
               <>
@@ -387,6 +424,7 @@ function Shell() {
         <footer className="border-t border-line">
           <div className={cx('mx-auto w-full px-4 py-3.5 md:px-6', fill ? 'max-w-[1440px]' : 'max-w-[1160px]')}>
             <AiLine />
+            <DataStamp />
           </div>
         </footer>
       )}

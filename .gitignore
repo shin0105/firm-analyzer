@@ -19,6 +19,8 @@ data/uploads/
 data/test_*.csv
 data/*_parsed.csv
 data/*_parsed_extended*.csv
+# 병역일터's directory of designated firms, saved by `firm-roster designated`.
+data/designated_*.csv
 
 # Python
 __pycache__/

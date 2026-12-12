@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowUpRight, FileText, Search, X } from 'lucide-react';
-import { getFirmDetail, getResultsSummary, getTaxonomy, searchFirms } from '../lib/data';
+import { getFirmDetail, getHiring, getResultsSummary, getTaxonomy, searchFirms } from '../lib/data';
 import { useAsync, type AsyncState } from '../lib/useAsync';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import {
@@ -31,6 +31,8 @@ import { ErrorState, LoadingState, Spinner } from '../components/States';
 import Markdown from '../components/Markdown';
 import Highlight from '../components/Highlight';
 import { AiLine } from '../components/AiNotice';
+import PostingCard from '../components/PostingCard';
+import { formatStamp, postingsOf, todayInKorea } from '../lib/hiring';
 
 /** How long typing must pause before the search reaches the URL and the API. */
 const SEARCH_DEBOUNCE_MS = 250;
@@ -49,7 +51,16 @@ const CONFIDENCE: Record<string, { label: string; steps: number }> = {
 };
 
 /** Every filter but the area, for a view that starts over. */
-const NO_FILTERS = { field: '', vertical: '', job_industry: '', staff: '', revenue: '', alert: '', segmented: '' };
+const NO_FILTERS = {
+  field: '',
+  vertical: '',
+  job_industry: '',
+  staff: '',
+  revenue: '',
+  alert: '',
+  segmented: '',
+  hiring: '',
+};
 
 /** The open firm, addressed the way `GET /api/firms/:category/:name` expects. */
 interface Selection {
@@ -244,6 +255,46 @@ function DroppedNotice({
         </p>
       )}
     </div>
+  );
+}
+
+/** The firm's job postings from the last crawl, under its facts. Nothing when it has none. */
+function FirmPostings({ categoryId, name }: { categoryId: string; name: string }) {
+  const hiring = useAsync(() => getHiring()).data;
+  const today = useMemo(() => todayInKorea(), []);
+  if (!hiring) return null;
+  const postings = postingsOf(hiring.postings, categoryId, name);
+  if (postings.length === 0) return null;
+  const roleNames = new Map(hiring.roles.map((role) => [role.id, role.name]));
+  const sourceNames = new Map(hiring.sources.map((source) => [source.id, source.name]));
+  const open = postings.filter((posting) => posting.open).length;
+  return (
+    <section aria-labelledby="firm-postings-heading" className="border-t border-line pt-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <h3 id="firm-postings-heading" className="text-[15px] font-bold">
+          채용 공고 <span className="font-mono text-[13px] font-medium text-meta">{open}건 모집 중</span>
+        </h3>
+        <span className="caption">
+          {formatStamp(hiring.fetched_at)} 수집 ·{' '}
+          <Link className="link" to="/hiring">
+            전체 공고
+          </Link>
+        </span>
+      </div>
+      <ul className="divide-y divide-line">
+        {postings.map((posting) => (
+          <li key={posting.id}>
+            <PostingCard
+              posting={posting}
+              roleName={roleNames.get(posting.role ?? 'other') ?? '기타'}
+              sourceName={sourceNames.get(posting.source) ?? posting.source}
+              today={today}
+              showFirm={false}
+            />
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -448,6 +499,8 @@ function FirmDetailView({
             </a>
           </div>
 
+          <FirmPostings categoryId={selected.categoryId} name={selected.name} />
+
           {data.summary.trim() && parts ? (
             <div className="border-t border-line pt-5">
               <Markdown content={parts.body} highlight={term} />
@@ -476,6 +529,7 @@ export default function SummaryViewer() {
   const staffParam = searchParams.get('staff') ?? '';
   const revenueParam = searchParams.get('revenue') ?? '';
   const alertOnly = searchParams.get('alert') === 'true';
+  const hiringOnly = searchParams.get('hiring') === 'true';
   const segmentedOnly = searchParams.get('segmented') === 'true';
   // The list shows the active 인원배정 list; this switches to the firms that left it.
   const showDropped = searchParams.get('roster') === 'dropped';
@@ -554,7 +608,7 @@ export default function SummaryViewer() {
   const revenue = REVENUE_BANDS.some((band) => band.id === revenueParam) ? revenueParam : '';
   const searchTerm = qParam.trim();
   const filtering = Boolean(
-    searchTerm || category || vertical || jobIndustry || staff || revenue || alertOnly || segmentedOnly,
+    searchTerm || category || vertical || jobIndustry || staff || revenue || alertOnly || hiringOnly || segmentedOnly,
   );
 
   // Only the search term goes to the server. Category and segmentation are
@@ -586,6 +640,7 @@ export default function SummaryViewer() {
     staff: (f) => !staff || staffOf(f) === staff,
     revenue: (f) => !revenue || revenueOf(f) === revenue,
     alert: (f) => !alertOnly || hasAlert(f),
+    hiring: (f) => !hiringOnly || Boolean(f.postings),
   };
   /** The firms every filter keeps, but for the named ones: what a filter's own options count. */
   const keptWithout = (...open: string[]) =>
@@ -599,6 +654,7 @@ export default function SummaryViewer() {
   const staffCounts = countBy(keptWithout('staff'), (f) => [staffOf(f)]);
   const revenueCounts = countBy(keptWithout('revenue'), (f) => [revenueOf(f)]);
   const alertCount = keptWithout('alert').filter(hasAlert).length;
+  const hiringCount = keptWithout('hiring').filter((f) => f.postings).length;
   // Before the first result arrives, the chips show the category totals.
   const chipCount = (id: string | null) =>
     base
@@ -629,6 +685,13 @@ export default function SummaryViewer() {
       : null;
 
   const [selected, setSelected] = useState<Selection | null>(null);
+  // A link from a job posting opens its firm straight away.
+  const openFirm = (location.state as { openFirm?: Selection } | null)?.openFirm;
+  const [openedKey, setOpenedKey] = useState('');
+  if (openFirm && openedKey !== location.key) {
+    setOpenedKey(location.key);
+    setSelected(openFirm);
+  }
   // Full summaries are fetched one at a time, only for the firm being read.
   const detail = useAsync(async () => {
     if (!selected) return null;
@@ -701,6 +764,9 @@ export default function SummaryViewer() {
               )}
             </span>
             {dropped && <span className="pill pill-dropped flex-none">{activeYear} 제외</span>}
+            {Boolean(firm.postings) && (
+              <span className="pill flex-none bg-pen-tint font-bold text-pen">채용 {firm.postings}</span>
+            )}
             {firm.alerts?.map((kind) => (
               <span key={kind} className="pill pill-dropped flex-none">
                 {alertLabel(kind)}
@@ -960,6 +1026,17 @@ export default function SummaryViewer() {
                   >
                     자세히 조사한 업체만
                   </button>
+                  {(hiringCount > 0 || hiringOnly) && (
+                    <button
+                      type="button"
+                      className="chip"
+                      aria-pressed={hiringOnly}
+                      onClick={() => updateParams({ hiring: hiringOnly ? '' : 'true' })}
+                    >
+                      채용 중
+                      <span className="chip-count">{formatCount(hiringCount)}</span>
+                    </button>
+                  )}
                   {(alertCount > 0 || alertOnly) && (
                     <button
                       type="button"

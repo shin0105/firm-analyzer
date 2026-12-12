@@ -23,6 +23,9 @@ CLI (also `firm-roster`):
     firm-roster import scan.pdf --year 2027 --method llm --provider gemini
     firm-roster compare 2026_전문연구요원_인원배정.csv 2027_전문연구요원_인원배정.csv
     firm-roster activate 2026_전문연구요원_인원배정.csv
+    firm-roster find                       # the list's notice on 병역일터 (core/roster_web.py)
+    firm-roster fetch --import
+    firm-roster designated
 """
 
 from __future__ import annotations
@@ -43,6 +46,9 @@ from firm_analyzer.config import BASE_DIR, FILTERED_CSV, load_config, save_confi
 ROSTER_STEM = "전문연구요원_인원배정"
 ROSTER_NAME = re.compile(rf"^(\d{{4}})_{ROSTER_STEM}\.csv$")
 REQUIRED_COLUMNS = ("업체명", "소재지")
+#: `firm-roster designated` saves 병역일터's directory under this prefix. It has the
+#: columns of a list but is every designated firm, not the firms given seats.
+DESIGNATED_PREFIX = "designated_"
 #: Canonical column order of an imported list.
 CANONICAL_COLUMNS = ("연번", "업종구분", "업체명", "소재지", "배정인원", "관할청")
 #: Columns shown when comparing lists.
@@ -267,7 +273,7 @@ def is_roster_file(path: Path) -> bool:
     """A CSV in data/ with the columns the filter needs, other than the filter's own output."""
     if not path.is_file() or path.suffix.lower() != ".csv" or path.name.startswith("."):
         return False
-    if path.name == FILTERED_CSV.name:
+    if path.name == FILTERED_CSV.name or path.name.startswith(DESIGNATED_PREFIX):
         return False
     columns = normalize_columns(_header(path))
     return all(c in columns for c in REQUIRED_COLUMNS)
@@ -616,8 +622,29 @@ def main(argv: Optional[list] = None) -> int:
     act = sub.add_parser("activate", help="Make a list in data/ the filter's input")
     act.add_argument("name")
 
+    # The next three read 병역일터 (work.mma.go.kr); see core/roster_web.py.
+    find = sub.add_parser("find", help="Find the 병무청 notice that carries the list on 병역일터")
+    find.add_argument("--year", type=int, default=None, help="List year (default: the newest posted)")
+
+    fetch = sub.add_parser("fetch", help="Download the list attached to that notice")
+    fetch.add_argument("--year", type=int, default=None, help="List year (default: the newest posted)")
+    fetch.add_argument("--import", dest="do_import", action="store_true",
+                       help="Import the downloaded list and make it active")
+    fetch.add_argument("--dry-run", action="store_true", help="Show what would be downloaded, and stop")
+    fetch.add_argument("--out-dir", default=None, help="Where to save the file (default: data/uploads/)")
+
+    des = sub.add_parser("designated", help="Save 병역일터's directory of designated 전문연구요원 firms as CSV")
+    des.add_argument("-o", "--output", default=None, help="Output CSV (default: data/designated_<date>.csv)")
+    des.add_argument("--details", action="store_true",
+                     help="Also read each firm's page (소재지, 업종, 배정인원 …): one more request per firm")
+    des.add_argument("--limit", type=int, default=None, help="Stop after this many firms")
+
     args = parser.parse_args(argv)
     try:
+        if args.command in ("find", "fetch", "designated"):
+            from firm_analyzer.core import roster_web  # the only branch that needs the network
+
+            return roster_web.run_command(args)
         if args.command == "list":
             rosters = list_rosters()
             if not rosters:

@@ -69,6 +69,18 @@ filters:
 output:
   create_csv_summary: true
   directory: firm_results
+# 채용 공고 crawl: `firm-hiring crawl` (docs/HIRING.md).
+hiring:
+  # Seconds between two requests to the same job board.
+  delay_seconds: 1.5
+  # Also read 알앤디잡's general R&D listing. Only postings of firms on the
+  # active list are kept from it.
+  include_general: true
+  # Days a posting stays after it left its board.
+  retain_days: 180
+  # false: the published site shows each posting's facts, labels and link, and
+  # the posting's own sentences stay on this machine.
+  public_excerpts: false
 search:
   query_template: '{firm_name} 채용 연구분야 사업내용'
   search_depth: advanced

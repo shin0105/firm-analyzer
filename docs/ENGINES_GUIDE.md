@@ -4,8 +4,8 @@ This document provides a comprehensive overview of the different processing and 
 
 본 문서는 **Firm Analyzer** 시스템의 다양한 처리 및 실행 엔진에 대한 종합적인 개요를 제공합니다. 각 엔진의 목적, 워크플로우에서의 역할, 그리고 명령행(CLI)에서 실행하는 방법을 **영어**와 **한국어**로 작성하였습니다.
 
-The yearly list (`firm-roster`), segmentation backfill (`firm-segment`), the CSV export (`firm-export`) and the static site (`firm-export-site`) are not covered here; see the [main README](../README.md).
-연도별 명단 관리(`firm-roster`), 세분류 보충(`firm-segment`), CSV 내보내기(`firm-export`), 정적 사이트(`firm-export-site`)는 이 문서에서 다루지 않습니다. [README](../README.md)를 참고하세요.
+The yearly list (`firm-roster`), segmentation backfill (`firm-segment`), the CSV export (`firm-export`) and the static site (`firm-export-site`) are not covered here; see the [main README](../README.md). Job postings (`firm-hiring`) are in [HIRING.md](HIRING.md), and reading any list of firms (`firm-list`) is in [LIST_TOOLS.md](LIST_TOOLS.md).
+연도별 명단 관리(`firm-roster`), 세분류 보충(`firm-segment`), CSV 내보내기(`firm-export`), 정적 사이트(`firm-export-site`)는 이 문서에서 다루지 않습니다. [README](../README.md)를 참고하세요. 채용 공고 수집(`firm-hiring`)은 [HIRING.md](HIRING.md), 기업 목록 읽기(`firm-list`)는 [LIST_TOOLS.md](LIST_TOOLS.md)에 있습니다.
 
 Every command below is an installed entry point (`uv run firm-...`). From a checkout, each one also runs as `uv run python scripts/run_<name>.py`.
 아래 명령은 모두 설치된 엔트리 포인트(`uv run firm-...`)입니다. 체크아웃에서는 `uv run python scripts/run_<name>.py`로도 실행할 수 있습니다.
@@ -350,5 +350,6 @@ uv run python scripts/run_app.py
   - `http://localhost:8001/rosters` - 전문연 명단 관리 (import, compare, activate)
   - `http://localhost:8001/pipeline` - Pipeline jobs / 파이프라인 실행
   - `http://localhost:8001/summary` - Summary search and viewer / 업체 요약
+  - `http://localhost:8001/hiring` - Job postings by 직무 / 채용 공고 (after `uv run firm-hiring crawl`)
   - `http://localhost:8001/config` - Settings / 설정 변경
   - `http://localhost:8001/map` - Interactive map / 대화형 지도

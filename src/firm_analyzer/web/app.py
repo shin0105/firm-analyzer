@@ -6,6 +6,7 @@ A Flask JSON API for the React frontend (frontend/), which it also serves at
 "/" once built (`npm run build`), plus the map view at /map.
 
 - Configuration, results, firm search and CSV export
+- Job postings of the listed firms, crawled by `firm-hiring` (see hiring/)
 - The yearly 인원배정 list: import, compare, activate (see core/roster.py)
 - Filter, summarize and segment as background jobs (see jobs.py)
 """
@@ -39,6 +40,9 @@ from firm_analyzer.core.results import (
     snippet,
     summary_body,
 )
+from firm_analyzer.hiring import roles as hiring_roles
+from firm_analyzer.hiring import store as hiring_store
+from firm_analyzer.hiring.sources import source_info
 from firm_analyzer.web.jobs import JobConflict, JobError, JobManager, build_steps
 
 load_dotenv()
@@ -159,8 +163,24 @@ def summarize_rows(rows: list, config: dict) -> dict:
             "rows": index.rows,
             "dropped": len(rows) - len(current),
         },
+        "updated": data_updated(current, config),
     }
     return summary
+
+
+def data_updated(rows: list, config: dict) -> dict:
+    """When each kind of data on the pages was last refreshed.
+
+    `profiles` is the day of the newest researched summary (older summaries carry
+    no date), `hiring` the time of the last crawl that reached a job board, and
+    `snapshot` the time a static export was written (None here: this API is live).
+    """
+    researched = [row["researched_at"][:10] for row in rows if row.get("researched_at")]
+    return {
+        "profiles": max(researched) if researched else None,
+        "hiring": hiring_store.load_store(config)["fetched_at"],
+        "snapshot": None,
+    }
 
 
 def _is_dropped(status: Optional[dict]) -> bool:
@@ -315,6 +335,12 @@ def search_firms(config: dict, filters: dict, taxonomy: Optional[dict]) -> tuple
     needle = filters["q"].casefold()
     scope = filters["roster"]
 
+    open_postings = Counter(
+        roster.firm_key(listed)
+        for posting in hiring_store.load_store(config)["postings"] if posting.get("open", True)
+        for listed in posting.get("firms") or []
+    )
+
     rows = []
     total = dropped_matches = 0
     for firm in listed_firms(results_dir(config), names, roster.roster_index(config)):
@@ -360,6 +386,8 @@ def search_firms(config: dict, filters: dict, taxonomy: Optional[dict]) -> tuple
             "job_industry_group": job.get("group") or None,
             "job_industry_sub": job.get("sub") or None,
             **facts_row(load_facts(firm.path)),
+            # Open job postings found by the last `firm-hiring crawl`.
+            "postings": open_postings.get(roster.firm_key(name), 0),
             **research_provenance(header),
             "snippet": snippet(plain_text(summary_body(text, segmentation, taxonomy)), filters["q"]),
         }))
@@ -535,6 +563,53 @@ def _roster_status(config: dict, firm_dir: Path) -> Optional[dict]:
             if firm.path.resolve() == firm_dir:
                 return firm.roster
     return status
+
+
+def hiring_payload(config: dict) -> dict:
+    """Everything the 채용 공고 views show: postings, the boards they came from, figures.
+
+    A posting's `firms` are turned from names on the list into the firm pages they
+    open (`name` is the result folder, as in /api/firms). The posting's own
+    sentences are included here, for the person running the app; `firm-export-site`
+    leaves them out of the public copy unless `hiring.public_excerpts` is set.
+    """
+    stored = hiring_store.load_store(config)
+    names = sorted(valid_category_ids(config))
+    pages = {}
+    for firm in listed_firms(results_dir(config), names, roster.roster_index(config)):
+        if not firm.dropped:
+            pages.setdefault(roster.firm_key(firm.path.name),
+                             {"name": firm.path.name, "category_id": firm.category_id})
+
+    postings = []
+    for posting in stored["postings"]:
+        row = dict(posting)
+        row["firms"] = [
+            pages.get(roster.firm_key(listed), {"name": listed, "category_id": None})
+            for listed in posting.get("firms") or []
+        ]
+        postings.append(row)
+
+    states = stored.get("sources") or {}
+    return {
+        "fetched_at": stored["fetched_at"],
+        "sources": [
+            {**info, **{key: (states.get(info["id"]) or {}).get(key) for key in ("fetched_at", "ok", "listed", "kept")}}
+            for info in source_info()
+        ],
+        "roles": [{"id": role_id, "name": name} for role_id, name in hiring_roles.role_names().items()],
+        "stats": hiring_store.statistics(stored["postings"]),
+        "postings": postings,
+    }
+
+
+@app.route("/api/hiring", methods=["GET"])
+def hiring():
+    """Job postings of the listed firms and of 전문연구요원 boards, with 직무·역량 figures."""
+    try:
+        return jsonify(hiring_payload(load_config()))
+    except hiring_roles.RolesError as exc:
+        return jsonify({"success": False, "error": str(exc)}), 500
 
 
 @app.route("/api/export.csv", methods=["GET"])

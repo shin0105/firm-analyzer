@@ -19,6 +19,16 @@ Firm Analyzer가 만드는 **기업 요약과 세분류는 AI 언어 모델이 �
 
 `data/`의 명단은 병무청이 공개한 「전문연구요원 인원배정 현황」 PDF를 변환한 것입니다. 변환 과정에서 누락이나 오기가 생길 수 있으므로 원본 문서가 우선합니다. 최근 명단에서 빠졌다는 표시는 두 해의 업체 이름을 비교한 결과라서, 이름을 바꾼 업체가 빠진 것으로 보일 수 있습니다. 명단은 한 해에 한 번 나오므로, 화면은 업체마다 병무청의 병역지정업체 검색인 [병역일터](https://work.mma.go.kr)로 연결합니다. 지금 지정 상태는 그곳에서 확인하세요. 이 프로젝트는 병무청 및 명단에 포함된 어떤 기업과도 관련이 없습니다.
 
+### 채용 공고
+
+채용 공고는 병무청 [병역일터](https://work.mma.go.kr)의 전문연구요원 채용공고와 한국산업기술진흥협회 [알앤디잡](https://www.rndjob.or.kr)의 공개 목록을 자동으로 읽어 온 것입니다.
+
+- 공고의 사실(제목, 업체, 기간, 조건)과 원문 링크를 옮깁니다. 담당자 이름, 전화번호, 이메일은 모으지 않습니다.
+- 읽어 온 뒤에 바뀌거나 마감된 공고가 있을 수 있습니다. 화면의 「데이터 기준」에 마지막으로 읽어 온 때가 나옵니다. 지원 전에 공고 원문과 업체에서 직접 확인하세요.
+- 공고의 업체 이름을 명단의 이름과 맞춰 붙이므로, 다른 업체의 공고가 붙거나 빠질 수 있습니다.
+- 직무, 역량, 업무 유형은 공고 문구의 낱말로 자동 분류한 것이며 AI 요약이 아닙니다. 틀릴 수 있습니다.
+- 이 프로젝트는 두 사이트와 관련이 없습니다.
+
 ### 보증의 부인
 
 이 소프트웨어와 그 결과물은 있는 그대로(“as is”) 제공되며, 정확성·완전성·최신성·특정 목적 적합성을 포함한 어떠한 보증도 하지 않습니다. 결과물을 근거로 한 판단과 그로 인한 결과에 대한 책임은 이용자에게 있습니다. 자세한 내용은 [LICENSE](LICENSE)를 참고하세요.
@@ -31,6 +41,7 @@ Firm Analyzer가 만드는 **기업 요약과 세분류는 AI 언어 모델이 �
 - `raw_search.json`에는 검색으로 수집한 웹 페이지 원문이 들어 있어 개인정보나 타인의 저작물이 포함될 수 있습니다. 공개 저장소나 공개 데이터베이스에 올리지 마세요. (`firm_results/`는 기본적으로 Git에서 제외됩니다.)
 - 결과를 공개 서비스로 제공한다면, 기업이 정정·삭제를 요청할 수 있는 연락 수단을 마련하고 요청을 받으면 해당 기업의 결과 폴더를 삭제하세요.
 - 사용하는 검색 API와 AI 제공자의 이용 약관을 따르세요.
+- 채용 공고를 수집해 공개한다면 각 게시판의 이용 약관과 `robots.txt`를 직접 확인하세요. 기본 설정은 공고 본문을 공개하지 않습니다([docs/HIRING.md](docs/HIRING.md)).
 
 ### 정정·삭제 요청
 
@@ -57,6 +68,16 @@ Every `summary.md`, every screen that shows a summary, and every CSV export carr
 
 The lists in `data/` are conversions of the 「전문연구요원 인원배정 현황」 PDFs published by the Military Manpower Administration. Conversion can introduce omissions or errors; the original documents take precedence. A firm is marked as dropped from the newest list by comparing names, so a firm that changed its name can appear to have left. The list is published once a year, so each firm links to [병역일터](https://work.mma.go.kr), the Administration's own search of designated firms: check a firm's current status there. This project is not affiliated with the Military Manpower Administration or with any company on the lists.
 
+### Job postings
+
+Job postings are read automatically from the public listings of [병역일터](https://work.mma.go.kr) (the Military Manpower Administration's board for designated firms) and [알앤디잡](https://www.rndjob.or.kr) (run by the Korea Industrial Technology Association).
+
+- A posting's facts (title, firm, dates, conditions) and a link to the original are carried over. Contact names, phone numbers and e-mail addresses are not collected.
+- A posting may have changed or closed since it was read. Each page shows when the data was last read (「데이터 기준」). Check the original posting and the firm before applying.
+- Postings are joined to listed firms by name, so a posting can be attached to the wrong firm or missed.
+- 직무, 역량 and 업무 유형 labels are keyword matches on the posting's words, not AI summaries. They can be wrong.
+- This project is not affiliated with either site.
+
 ### No warranty
 
 This software and its output are provided "as is", without warranty of any kind, including accuracy, completeness, timeliness or fitness for a particular purpose. You are responsible for any decision you make based on the output. See [LICENSE](LICENSE).
@@ -69,6 +90,7 @@ If you run this tool or publish its output:
 - `raw_search.json` holds the text of scraped web pages and can contain personal data or third-party copyrighted material. Do not upload it to a public repository or a publicly readable database. (`firm_results/` is excluded from Git by default.)
 - If you publish results as a service, give companies a way to request corrections or removal, and delete that company's result folder when asked.
 - Follow the terms of service of the search API and AI providers you use.
+- If you crawl job postings and publish them, check each board's terms and `robots.txt` yourself. By default the postings' own text is not published ([docs/HIRING.md](docs/HIRING.md)).
 
 ### Correction and removal requests
 

@@ -197,6 +197,7 @@ def test_firm_row_shape(firms_client):
         "sector_confidence": "high",
         "job_industry_group": "it_web_telecom",
         "job_industry_sub": "it_solution_si",
+        "postings": 0,
         "researched_at": None,
         "research_method": None,
         "relabelled_at": None,
@@ -373,6 +374,8 @@ def test_summary_and_csv_cover_the_active_list_only(roster_client):
         "fields": {"data_platform": 1},
         "job_industry": [{"group": "it_web_telecom", "sub": "it_solution_si", "count": 1}],
         "roster": {"name": "2026_전문연구요원_인원배정.csv", "year": 2026, "rows": 2, "dropped": 2},
+        # No summary here carries a research date and nothing was crawled.
+        "updated": {"profiles": None, "hiring": None, "snapshot": None},
     }
     text = roster_client.get("/api/export.csv").data.decode("utf-8-sig")
     assert len(text.strip().splitlines()) == 4
@@ -385,7 +388,11 @@ def test_static_site_keeps_dropped_firms_out_of_its_counts(roster_client, tmp_pa
     result = static_site.export_site(tmp_path / "site")
     assert (result["firms"], result["dropped"]) == (5, 2)
     summary = json.loads((tmp_path / "site" / "data" / "results-summary.json").read_text(encoding="utf-8"))
-    assert summary == roster_client.get("/api/results/summary").get_json()
+    # The snapshot is the API's answer plus the time it was written.
+    assert summary["overview"]["updated"].pop("snapshot").startswith("20")
+    live = roster_client.get("/api/results/summary").get_json()
+    assert live["overview"]["updated"].pop("snapshot") is None
+    assert summary == live
 
 
 def test_firm_detail_without_segmentation(firms_client):

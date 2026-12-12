@@ -1,0 +1,161 @@
+# 직무 (roles) and 역량 (skills) read out of job postings.
+#
+# No model is involved: a posting gets the role whose keywords it mentions most, and
+# every skill whose pattern occurs in it. Edit this file to change either.
+#
+# Matching:
+#   - A keyword in Latin letters matches as a whole word, any case: "AI" matches
+#     "AI 연구", not "MAIN". A keyword with Korean in it matches anywhere.
+#   - Roles: a hit in the title counts 3, in the board's own 직무 field 2, in the body 1
+#     (each keyword once per part). The highest total wins; a tie goes to the role
+#     listed first, so the order below is the tie-break. No hit at all gives `other`.
+#   - Skills: `name` is what the site shows; `match` lists the spellings.
+#   - Tasks (업무 유형): what the job does, read from the posting's 담당업무 lines only.
+version: 1
+
+roles:
+  - id: ai_data
+    name: AI·데이터
+    keywords: [AI, 인공지능, 머신러닝, 기계학습, 딥러닝, ML, LLM, NLP, 자연어, 컴퓨터 비전, 컴퓨터비전, 비전 AI,
+               Vision, 영상인식, 영상 인식, 음성인식, 음성 인식, 데이터 사이언, 데이터사이언, 데이터 분석, 데이터분석,
+               Data Scientist, Data Science, Deep Learning, Machine Learning, 추천 시스템, 강화학습, 생성형,
+               MLOps, Agent, 에이전트, RAG, Perception, 인지 알고리즘, 모델 경량화, 파운데이션 모델]
+  - id: software
+    name: 소프트웨어 개발
+    keywords: [소프트웨어, S/W, SW, 백엔드, 프론트엔드, 풀스택, Backend, Back-end, Frontend, Front-end, Full Stack,
+               서버 개발, 웹 개발, 앱 개발, 플랫폼 개발, 클라우드, Cloud, DevOps, 데이터 엔지니어, Data Engineer,
+               게임 개발, 클라이언트 개발, 응용 프로그램, 시스템 개발, 솔루션 개발, 가상화, 개발자, Developer,
+               Software Engineer, 정보통신, GIS, 공간정보, SI 개발]
+  - id: security
+    name: 정보보안
+    keywords: [보안, 암호, 취약점, 악성코드, 침해, 침투, Security, 해킹, 인증 기술]
+  - id: embedded
+    name: 임베디드·펌웨어
+    keywords: [임베디드, 펌웨어, F/W, FW, Firmware, Embedded, RTOS, 디바이스 드라이버, BSP, MCU]
+  - id: semiconductor
+    name: 반도체·회로 설계
+    keywords: [반도체, 회로 설계, 회로설계, RTL, SoC, FPGA, ASIC, 아날로그, Analog, 디지털 설계, Layout, 레이아웃,
+               NPU, PMIC, Verilog, 소자, 메모리 설계, 패키징, Architecture Engineer, 칩 설계]
+  - id: electronics
+    name: 전기·전자·통신
+    keywords: [RF, 안테나, 무선통신, 통신 시스템, 전력전자, 전력 변환, 전력변환, 인버터, 전기모터, 모터 개발,
+               하드웨어, H/W, HW, Hardware, 신호처리, 신호 처리, 광학, 레이더, 라이다, LiDAR, 센서, PCB, 전장,
+               전기설비, 전력설비, 전기·전자, 전기전자, 전자 회로, 계측, 5G, 6G, Wire Harness, 위성]
+  - id: mechanical
+    name: 기계·로봇·제어
+    keywords: [기구 설계, 기구설계, 기계 설계, 기계설계, 기계, 로봇, Robot, 제어, 자율주행, 메카트로닉스, CAE,
+               구조 해석, 구조해석, 열유동, 유체, 액추에이터, 드론, 항공우주, 추진, CAD, 자동화, 설비, 금형, 플랜트,
+               모빌리티, 조선, 구조역학, 구조 설계, 구조설계]
+  - id: bio
+    name: 바이오·의료·식품
+    keywords: [바이오, 제약, 신약, 임상, 세포, 유전체, 유전자, 단백질, 항체, 의약, 약리, 독성, 제제, 수의사, 의료기기,
+               체외진단, 분자진단, 진단키트, 진단 키트, 진단기기, 진단 기기, 미생물, 분자생물, 생명과학, 인허가, 식품, 발효, 화장품,
+               약학, 의학, 생물, 헬스케어]
+  - id: chem_materials
+    name: 화학·소재·에너지
+    keywords: [화학, 소재, 재료, 고분자, 촉매, 배터리, 이차전지, 2차전지, 전지, 에너지, 수소, 연료전지, 태양전지, 나노,
+               세라믹, 금속, 코팅, 유기합성, 소재 합성, 화학 합성, 환경공학, 환경 기술, 환경 R&D, 환경·에너지, 수처리,
+               공정 개발, 화학분석, 신재생, 원자재, 섬유, 폴리우레탄]
+  - id: planning
+    name: 연구기획·사업·경영
+    keywords: [연구기획, 연구 기획, 기술기획, 사업개발, 사업 개발, 사업기획, 전략기획, 신규사업, 마케팅, 영업,
+               기술경영, MOT, 총무, 인사팀, 인사 담당, HR, 회계, 재무, 경영지원, 기술영업, 구매, 품질관리, 사무직, 일반사무, SCM]
+
+# 역량: tools, methods and working skills a posting asks for.
+skills:
+  # 언어
+  - {name: Python, group: 언어, match: [Python, 파이썬]}
+  - {name: C/C++, group: 언어, match: [C++, C/C++, C언어, C 언어]}
+  - {name: "C#", group: 언어, match: ["C#"]}
+  - {name: Java, group: 언어, match: [Java, 자바]}
+  - {name: JavaScript/TypeScript, group: 언어, match: [JavaScript, TypeScript, 자바스크립트, 타입스크립트]}
+  - {name: Go, group: 언어, match: [Golang, Go 언어]}
+  - {name: Rust, group: 언어, match: [Rust]}
+  - {name: Kotlin/Swift, group: 언어, match: [Kotlin, Swift]}
+  - {name: MATLAB, group: 언어, match: [MATLAB, Simulink, 매트랩]}
+  - {name: SQL, group: 언어, match: [SQL, MySQL, PostgreSQL, Oracle DB]}
+  - {name: Verilog/VHDL, group: 언어, match: [Verilog, SystemVerilog, VHDL]}
+  # AI·데이터
+  - {name: 딥러닝, group: AI·데이터, match: [딥러닝, Deep Learning, 심층학습]}
+  - {name: 머신러닝, group: AI·데이터, match: [머신러닝, Machine Learning, 기계학습]}
+  - {name: PyTorch, group: AI·데이터, match: [PyTorch, 파이토치]}
+  - {name: TensorFlow, group: AI·데이터, match: [TensorFlow, Keras, 텐서플로]}
+  - {name: LLM, group: AI·데이터, match: [LLM, 거대언어모델, 대규모 언어모델, 대형 언어모델, 언어모델, 생성형 AI]}
+  - {name: RAG·에이전트, group: AI·데이터, match: [RAG, Agent, 에이전트, 검색 증강]}
+  - {name: 자연어처리, group: AI·데이터, match: [NLP, 자연어처리, 자연어 처리]}
+  - {name: 컴퓨터 비전, group: AI·데이터, match: [Computer Vision, 컴퓨터 비전, 컴퓨터비전, 영상처리, 영상 처리, 이미지 처리, 영상인식, 영상 인식, OpenCV, Vision AI, 비전 AI]}
+  - {name: 음성 처리, group: AI·데이터, match: [음성인식, 음성 인식, 음성합성, 음성 합성, STT, TTS]}
+  - {name: 강화학습, group: AI·데이터, match: [강화학습, Reinforcement Learning]}
+  - {name: 데이터 분석, group: AI·데이터, match: [데이터 분석, 데이터분석, Data Analysis, 통계 분석, 통계분석]}
+  - {name: MLOps, group: AI·데이터, match: [MLOps, 모델 서빙, 모델 배포]}
+  - {name: 모델 경량화, group: AI·데이터, match: [경량화, Quantization, 양자화, Pruning, 온디바이스, On-device]}
+  # 개발·인프라
+  - {name: Linux, group: 개발·인프라, match: [Linux, 리눅스]}
+  - {name: Docker/Kubernetes, group: 개발·인프라, match: [Docker, Kubernetes, k8s, 도커, 쿠버네티스, 컨테이너]}
+  - {name: 클라우드, group: 개발·인프라, match: [AWS, GCP, Azure, 클라우드, Cloud]}
+  - {name: Git, group: 개발·인프라, match: [Git, GitHub, GitLab]}
+  - {name: 백엔드, group: 개발·인프라, match: [백엔드, Backend, Back-end, Spring, Django, FastAPI, Node.js, 서버 개발, REST API]}
+  - {name: 프론트엔드, group: 개발·인프라, match: [프론트엔드, Frontend, Front-end, React, Vue]}
+  - {name: 데이터베이스, group: 개발·인프라, match: [데이터베이스, Database, DBMS, MongoDB, Redis]}
+  - {name: 보안, group: 개발·인프라, match: [정보보안, 보안 취약점, 암호화, 암호 알고리즘, 네트워크 보안]}
+  # 전자·반도체
+  - {name: 임베디드·펌웨어, group: 전자·반도체, match: [임베디드, 펌웨어, Firmware, F/W, Embedded, RTOS, MCU]}
+  - {name: FPGA, group: 전자·반도체, match: [FPGA, Xilinx, Vivado]}
+  - {name: RTL·SoC 설계, group: 전자·반도체, match: [RTL, SoC, ASIC, 디지털 회로, 디지털 설계]}
+  - {name: 아날로그 회로, group: 전자·반도체, match: [아날로그 회로, Analog, 아날로그 설계, PMIC]}
+  - {name: 회로 설계, group: 전자·반도체, match: [회로 설계, 회로설계, 회로 해석, OrCAD, PADS, Altium]}
+  - {name: PCB, group: 전자·반도체, match: [PCB, Artwork, 아트웍]}
+  - {name: RF·안테나, group: 전자·반도체, match: [RF, 안테나, Antenna, 무선통신, SDR]}
+  - {name: 신호처리, group: 전자·반도체, match: [신호처리, 신호 처리, DSP, Signal Processing]}
+  - {name: 전력전자, group: 전자·반도체, match: [전력전자, 전력 변환, 전력변환, 인버터, 컨버터, BMS]}
+  - {name: 통신 인터페이스, group: 전자·반도체, match: [UART, I2C, CAN 통신, CAN bus, EtherCAT, Ethernet, 이더넷]}
+  - {name: 반도체 공정, group: 전자·반도체, match: [반도체 공정, 증착, 식각, 박막, 포토 공정, 패키징]}
+  - {name: 광학, group: 전자·반도체, match: [광학, Optics, 레이저, 라이다, LiDAR, 카메라 모듈]}
+  # 기계·로봇
+  - {name: 3D CAD, group: 기계·로봇, match: [CAD, SolidWorks, 솔리드웍스, CATIA, AutoCAD, 오토캐드, Creo, Inventor, 3D 모델링]}
+  - {name: CAE·해석, group: 기계·로봇, match: [CAE, ANSYS, Abaqus, 구조해석, 구조 해석, 유동해석, 유동 해석, 열해석, 열 해석, FEM, CFD]}
+  - {name: 기구 설계, group: 기계·로봇, match: [기구 설계, 기구설계, 기계 설계, 기계설계]}
+  - {name: 제어, group: 기계·로봇, match: [제어 알고리즘, 제어기, 모터 제어, 모션 제어, 제어 시스템, 제어공학, PID]}
+  - {name: ROS, group: 기계·로봇, match: [ROS, ROS2]}
+  - {name: SLAM·자율주행, group: 기계·로봇, match: [SLAM, 자율주행, 경로 계획, 센서 퓨전, 센서퓨전, Localization]}
+  # 바이오·화학
+  - {name: 세포 배양, group: 바이오·화학, match: [세포 배양, 세포배양, Cell Culture, 세포 실험]}
+  - {name: 분자생물학 실험, group: 바이오·화학, match: [PCR, qPCR, Western, ELISA, 클로닝, Cloning, 분자생물학]}
+  - {name: NGS·생물정보학, group: 바이오·화학, match: [NGS, 생물정보학, Bioinformatics, 유전체 분석, 시퀀싱]}
+  - {name: 동물 실험, group: 바이오·화학, match: [동물 실험, 동물실험, in vivo, 비임상]}
+  - {name: 임상·인허가, group: 바이오·화학, match: [임상시험, 임상 시험, 인허가, 허가 등록, GCP, 식약처, FDA]}
+  - {name: GMP·GLP, group: 바이오·화학, match: [GMP, GLP, 밸리데이션, Validation]}
+  - {name: 분석 기기, group: 바이오·화학, match: [HPLC, LC-MS, LC/MS, GC-MS, 질량분석, NMR, SEM, XRD, TEM, 기기분석, 기기 분석]}
+  - {name: 유기합성, group: 바이오·화학, match: [유기합성, 유기 합성, 합성 연구, 의약화학]}
+  - {name: 단백질·항체, group: 바이오·화학, match: [단백질 정제, 단백질 공학, 항체 개발, 항체 공학, 재조합 단백질]}
+  - {name: 제제·제형, group: 바이오·화학, match: [제제 연구, 제제연구, 제형, DDS, 약물전달]}
+  - {name: 고분자·소재, group: 바이오·화학, match: [고분자, 복합소재, 나노소재, 세라믹, 소재 합성]}
+  - {name: 배터리·전기화학, group: 바이오·화학, match: [배터리, 이차전지, 2차전지, 전기화학, 연료전지, 전해질]}
+  - {name: 촉매·공정, group: 바이오·화학, match: [촉매, 화학공정, 공정 설계, 공정설계]}
+  # 연구 역량
+  - {name: 논문·학회, group: 연구 역량, match: [논문, 학회, Publication, 저널, SCI]}
+  - {name: 특허, group: 연구 역량, match: [특허, 지식재산]}
+  - {name: 영어, group: 연구 역량, match: [영어, English, TOEIC, 토익, OPIc, 외국어]}
+  - {name: 연구과제 수행, group: 연구 역량, match: [국책과제, 정부과제, 연구과제, 국가과제, 과제 수행, R&D 과제, 정부 과제, 국책 과제]}
+  - {name: 문서 작성, group: 연구 역량, match: [보고서 작성, 문서 작성, 기술 문서, 문서화, 제안서]}
+  - {name: 커뮤니케이션·협업, group: 연구 역량, match: [커뮤니케이션, 의사소통, 소통, 협업, 팀워크, Communication]}
+  - {name: 문제 해결, group: 연구 역량, match: [문제 해결, 문제해결, Problem Solving]}
+  - {name: 프로젝트 관리, group: 연구 역량, match: [프로젝트 관리, 프로젝트 리딩, 일정 관리, PM 경험, Project Management]}
+  - {name: 실무 경험, group: 연구 역량, match: [실무 경험, 개발 경험, 프로젝트 경험, 상용화 경험, 양산 경험, 제품화]}
+
+# 업무 유형: what a position does, by the verbs and objects of its 담당업무 lines.
+# A posting can have several. Order here is the order shown when counts tie.
+tasks:
+  - {name: 설계, match: [설계, 아키텍처, Architecture, Design]}
+  - {name: 모델·알고리즘 개발, match: [알고리즘, 모델 개발, 모델링, 모델 학습, 모델 설계, 모델 구축, AI 모델, 예측 모델, 학습 모델, Modeling]}
+  - {name: 소프트웨어·시스템 구현, match: [구현, 시스템 개발, 소프트웨어 개발, SW 개발, S/W 개발, 플랫폼 개발, 서비스 개발, 기능 개발, 프로그램 개발, 파이프라인, API, 연동]}
+  - {name: 실험·분석, match: [실험, 분석, 측정, 시뮬레이션, 해석]}
+  - {name: 검증·평가, match: [검증, 평가, 테스트, 시험, 검사, Verification, Validation]}
+  - {name: 성능 개선·최적화, match: [최적화, 고도화, 성능 개선, 성능 향상, 개선, 경량화, Optimization]}
+  - {name: 구축·운영, match: [구축, 운영, 유지보수, 모니터링, 배포, 운용]}
+  - {name: 데이터 수집·처리, match: [데이터 수집, 데이터 구축, 데이터 처리, 전처리, 데이터 가공, 데이터셋, 라벨링, 데이터 관리, 데이터 정제]}
+  - {name: 시제품·제조, match: [시제품, 제작, 조립, 양산, 제조, 생산, 공정]}
+  - {name: 과제·기획, match: [과제, 기획, 제안서, 사업화, 전략, 로드맵]}
+  - {name: 문서·논문·특허, match: [논문, 특허, 보고서, 문서, 사양서, 도면, 표준화]}
+  - {name: 기술 지원·협업, match: [기술 지원, 기술지원, 고객, 협업, 컨설팅]}
+  - {name: 인허가·임상, match: [인허가, 임상, 허가, 인증, 규제]}

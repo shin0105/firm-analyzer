@@ -17,6 +17,18 @@ export interface ResultsOverview {
   job_industry: { group: string; sub: string | null; count: number }[];
   /** The active 인원배정 list; `dropped` firms have a summary but left the list. */
   roster: { name: string; year: number | null; rows: number; dropped: number } | null;
+  /** When each kind of data was last refreshed; absent in snapshots written before it existed. */
+  updated?: DataUpdated;
+}
+
+/** `overview.updated`: a null is something that has not happened yet. */
+export interface DataUpdated {
+  /** The day of the newest researched profile, "2026-12-09". */
+  profiles: string | null;
+  /** The last crawl that reached a job board, an ISO time in KST. */
+  hiring: string | null;
+  /** When the static snapshot was written; null from the live API. */
+  snapshot: string | null;
 }
 
 /** `GET /api/results/summary` — category id → summary, plus a `total` number and the `overview`. */
@@ -135,8 +147,104 @@ export interface FirmListItem extends ResearchProvenance {
   revenue_eok?: number | null;
   revenue_year?: number | null;
   alerts?: AlertKind[];
+  /** Open job postings found by the last crawl; absent in older snapshots. */
+  postings?: number;
   /** ~90 characters of summary prose, centred on the search term if any. */
   snippet: string;
+}
+
+/** One crawled job posting (see `hiring/model.py`). */
+export interface JobPosting {
+  /** "<board>:<the board's own number>". */
+  id: string;
+  /** A board id of `HiringResponse.sources`. */
+  source: string;
+  /** The posting on its board. */
+  url: string;
+  title: string;
+  /** The firm as the board writes it. */
+  company: string;
+  /** The board lists it as open to 전문연구요원. */
+  senmun: boolean;
+  posted: string | null;
+  /** Null for 상시채용 and postings without a closing date. */
+  closes: string | null;
+  /** new | experienced | both | any */
+  career: string | null;
+  /** any | high_school | associate | bachelor | master | doctor: the lowest degree accepted. */
+  education: string | null;
+  employment: string | null;
+  salary: string | null;
+  location: string | null;
+  headcount: string | null;
+  /** The board's own 직무 line. */
+  field: string | null;
+  /** A role id of `HiringResponse.roles`. */
+  role: string | null;
+  skills: string[];
+  /** 업무 유형 read from the 담당업무 lines; absent in data from before it existed. */
+  tasks?: string[];
+  /** The posting's own sentences. Present only where they may be shown (the local app). */
+  duties?: string[];
+  requirements?: string[];
+  preferred?: string[];
+  /** The posting's own page was read, so skills are complete. */
+  detailed: boolean;
+  /** The firm pages this posting belongs to; `category_id` is null when the firm has no page. */
+  firms: { name: string; category_id: string | null }[];
+  first_seen: string | null;
+  last_seen: string | null;
+  /** False once the board no longer lists it. */
+  open: boolean;
+}
+
+/** What a set of open postings asks for and does (`store.statistics`). */
+export interface HiringProfile {
+  postings: number;
+  senmun: number;
+  firms: number;
+  /** Postings whose page was read: the base of `skills`. */
+  detailed: number;
+  skills: { name: string; group: string; count: number }[];
+  /** Postings whose 담당업무 was found: the base of `tasks`. */
+  with_duties?: number;
+  tasks?: { name: string; count: number }[];
+  education: Record<string, number>;
+  career: Record<string, number>;
+}
+
+export interface HiringRole extends HiringProfile {
+  id: string;
+  name: string;
+}
+
+export interface HiringSource {
+  id: string;
+  name: string;
+  operator: string;
+  home: string;
+  /** Null until the board was read once. */
+  fetched_at: string | null;
+  ok: boolean | null;
+  listed: number | null;
+  kept: number | null;
+}
+
+/** `GET /api/hiring` and `data/hiring.json`. */
+export interface HiringResponse {
+  /** The last crawl that reached a board; null before the first crawl. */
+  fetched_at: string | null;
+  sources: HiringSource[];
+  roles: { id: string; name: string }[];
+  stats: {
+    open: number;
+    closed: number;
+    senmun: number;
+    listed_firms: number;
+    overall: HiringProfile;
+    roles: HiringRole[];
+  };
+  postings: JobPosting[];
 }
 
 /** Query parameters accepted by `GET /api/firms`; empty means "any". */

@@ -2,8 +2,9 @@
 The edition of a firm's summary that the public site shows.
 
 The site is about which firms are on the 인원배정 list and what they do. Postings
-go stale within weeks, so no summary is published with its hiring section; each
-firm's page links to 병역일터 instead.
+go stale within weeks, so no summary is published with its hiring section. What a
+firm is hiring for comes from the dated crawl instead (`firm_analyzer.hiring`),
+and each firm's page links to 병역일터.
 
 Deep-research profiles are also shortened.
 

@@ -10,13 +10,15 @@ the viewer's read-only pages show, and writes the answers as files:
     data/firms.json             GET /api/firms?roster=all, plus each firm's file id and
                                 summary prose, so the browser can search without a server
     data/firms/<id>.json        GET /api/firms/<category>/<firm>
+    data/hiring.json            GET /api/hiring, without the postings' own sentences
     data/firms_export.csv       GET /api/export.csv
     map/index.html, static/     GET /map and the files it loads
 
 The frontend's static build (`npm run build:static`, see frontend/vercel.json)
 copies them into the site. Only what the API already serves is written, so
 raw_search.json (scraped pages) never leaves the machine. Deep-research
-profiles are published in a shorter edition (`public_edition.py`).
+profiles are published in a shorter edition (`public_edition.py`), and job
+postings as facts, labels and a link (`hiring/store.py`).
 """
 
 import argparse
@@ -32,6 +34,7 @@ from urllib.parse import quote
 
 from firm_analyzer.config import BASE_DIR
 from firm_analyzer.core.results import plain_text, summary_body, with_notice
+from firm_analyzer.hiring import store as hiring_store
 from firm_analyzer.web.public_edition import public_provenance, public_segmentation, public_summary
 
 DEFAULT_OUT = BASE_DIR / "frontend" / "static-site"
@@ -114,7 +117,13 @@ def export_site(out_dir: Path) -> dict:
     # Counted from the exported rows rather than read from /api/results/summary,
     # which may come from Supabase: the dashboard has to agree with the list.
     summary = web.summarize_rows(rows, config)
+    summary["overview"]["updated"]["snapshot"] = hiring_store.now_kst()
     _write_json(data_dir / "results-summary.json", summary)
+
+    hiring = _get(client, "/api/hiring").get_json()
+    excerpts = bool(hiring_store.settings(config)["public_excerpts"])
+    hiring["postings"] = [hiring_store.public_posting(posting, excerpts) for posting in hiring["postings"]]
+    _write_json(data_dir / "hiring.json", hiring)
 
     _write_json(data_dir / "taxonomy.json", _get(client, "/api/taxonomy").get_json())
     (data_dir / "firms_export.csv").write_bytes(_public_csv(_get(client, "/api/export.csv").data))
@@ -127,6 +136,8 @@ def export_site(out_dir: Path) -> dict:
     kakao_enabled = config.get("app", {}).get("enable_kakao_map", True)
     return {
         "firms": len(rows),
+        "postings": len(hiring["postings"]),
+        "hiring_fetched_at": hiring["fetched_at"],
         "dropped": len(rows) - summary["total"],
         "index_bytes": index_bytes,
         "kakao_key_missing": bool(kakao_enabled) and not os.getenv("KAKAO_JS_API_KEY"),
@@ -155,6 +166,11 @@ def main():
 
     print(f"Wrote {result['firms']} firms to {out_dir}, {result['dropped']} of them no longer on "
           f"the active list (firms.json {result['index_bytes'] / 1_000_000:.1f} MB).")
+    if result["postings"]:
+        print(f"Job postings: {result['postings']}, crawled {result['hiring_fetched_at']}. "
+              "Run `firm-hiring crawl` first if that is not recent.")
+    else:
+        print("No job postings stored (run `firm-hiring crawl`); the 채용 공고 page will be empty.")
     if result["kakao_key_missing"]:
         print("Warning: KAKAO_JS_API_KEY is not set, so the map page will not load a map.",
               file=sys.stderr)

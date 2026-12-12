@@ -40,6 +40,7 @@ and classify what it finds.
 - [Quick start](#quick-start)
 - [Deploy your own copy](#deploy-your-own-copy)
 - [Updating the 전문연 list](#updating-the-전문연-list)
+- [Job postings](#job-postings)
 - [Running the pipeline](#running-the-pipeline)
 - [Configuration](#configuration)
 - [Reference: commands and API](#reference-commands-and-api)
@@ -66,6 +67,7 @@ from this repository and hosted on Vercel. Nothing to install, no sign-in.
 | **개요** (`/`) | See how the summarized firms on the newest list split across areas, sub-fields (의료 AI, 비전 AI, 정보보안 …) and 사람인 업종, and how the 인원배정 list spreads across the regional 병무청 offices. Each row opens that group or region. **CSV 내려받기** downloads those firms as one CSV. |
 | **배정 지도** (`/firms`) | Browse the whole 인원배정 list on a map, filter by region, or search by name or address. Positions are estimated from addresses, so they are approximate. |
 | **업체 요약** (`/summary`) | Search firm names and summary text (press `/` on any page), narrow by area, sub-field, 사람인 업종 or technology vertical, then open a firm to read its summary and the sources it was built from. Search terms are highlighted in the list and the summary. **지도에서 보기** opens the firm on the map. Firms that were only on an earlier list are left out; the **빠진 업체** link shows them, struck through. |
+| **채용 공고** (`/hiring`) | Open job postings of the listed firms and of the boards' 전문연구요원 sections, grouped by 직무. Pick a 직무 to see which skills its postings ask for, what work they describe, and the degree and experience they accept. Each posting links to the original. Firms with open postings carry a **채용** badge in 업체 요약, and a firm's page lists its postings. |
 | **이용 안내** (`/about`) | What the AI-written content is, its limits, and how to ask for a correction. |
 
 Searches are kept in the URL, so you can bookmark or share them, e.g.
@@ -75,6 +77,9 @@ or [`/summary?category=ai_ml`](https://firm-analyzer.vercel.app/summary?category
 The hosted copy leaves out the pages that change files or spend API quota
 (**전문연 명단 관리**, **파이프라인 실행**, **설정 변경**). Those run only in
 the [local app](#quick-start), under its **관리** menu.
+
+Every page ends with **데이터 기준**: the day of the newest firm profile and the
+time job postings were last read.
 
 The site is light by default and follows a dark system setting; the moon/sun
 button in the top bar switches between the two.
@@ -109,6 +114,10 @@ flowchart TD
   the search results it was built from.
 - **Background jobs.** Filter, summarize and segment run as subprocesses with a
   live log, progress bar and cancel button.
+- **Job postings.** `firm-hiring crawl` reads 병역일터 and 알앤디잡, keeps the
+  postings of listed firms and those open to 전문연구요원, and labels each with a
+  직무, the skills it asks for and the kind of work, by keyword and without an
+  AI model. See [Job postings](#job-postings).
 - **Static publishing.** One command snapshots the read-only viewer so it can
   be hosted without a server.
 
@@ -252,6 +261,32 @@ uv run firm-roster import list.csv --year 2027 --overwrite  # a CSV (UTF-8 or CP
 uv run firm-roster import scan.pdf --year 2027 --method llm --provider gemini
 ```
 
+**Getting the list from 병역일터.** The 병무청 posts each year's list on
+병역일터 at the end of December. These commands read that notice board:
+
+```bash
+uv run firm-roster find                    # the newest 인원배정 notice and its attachment
+uv run firm-roster fetch --year 2027 --import   # download it, import it, make it active
+uv run firm-roster designated              # 병역일터's directory of designated firms -> data/designated_<date>.csv
+```
+
+`fetch` exits 1 until the year's list is posted, and `--dry-run` shows what it
+would download.
+
+**Reading any list of firms.** `firm-list` reads a CSV, TSV, XLSX, JSON or PDF
+in whatever shape it comes, finds the name and address columns, and splits each
+row into company, lab, legal form, 시·도 and 시·군·구:
+
+```bash
+uv run firm-list columns list.xlsx         # which column was read as what
+uv run firm-list parse list.csv -o parsed.csv
+uv run firm-list analyze                   # counts by 시·도, 업종구분, 관할청 for the active list
+```
+
+Both are described in [docs/LIST_TOOLS.md](docs/LIST_TOOLS.md), with the Python
+functions behind them. Reading `.xlsx` needs `openpyxl` (`uv add openpyxl`),
+which is not installed by default.
+
 The active list is `data.roster` in `config.yml`. When it is unset, the newest
 `<year>_전문연구요원_인원배정.csv` in `data/` is used. Firms are matched across
 years by name, ignoring legal-form markers such as (주)/㈜/주식회사 and spacing,
@@ -263,6 +298,29 @@ To refresh the map for the new list, regenerate its data with
 `uv run --env-file .env firm-geocode`. The `--env-file` matters: the command
 reads `KAKAO_REST_API_KEY` only from the environment, and without it every firm
 gets approximate regional coordinates. See [docs/GEOCODING.md](docs/GEOCODING.md).
+
+## Job postings
+
+```bash
+uv run firm-hiring crawl      # read 병역일터 and 알앤디잡 (about 5 minutes the first time)
+uv run firm-hiring stats      # 직무, 역량 and 업무 유형 figures
+uv run firm-hiring show 빅밸류 # one firm's postings
+```
+
+The crawl needs no key. It keeps a posting when its board marks it as open to
+전문연구요원 or its firm is on the active list, stores it in
+`firm_results/_hiring/postings.json`, and the app shows it under **채용 공고**.
+A later crawl reads only postings it has not seen. Requests are paced and
+`robots.txt` is obeyed; contact names, phone numbers and e-mail addresses are
+never stored.
+
+`firm-export-site` publishes the postings' facts, labels and links, not their
+text. Run `firm-hiring crawl` before each export so the site's **데이터 기준**
+stays recent.
+
+[docs/HIRING.md](docs/HIRING.md) covers which job sites were considered and
+why these two, how postings are matched to the list, how the labels are made
+(`src/firm_analyzer/hiring/job_roles.yml`), and the data format.
 
 ## Running the pipeline
 
@@ -324,7 +382,9 @@ always added to the system prompt.
 | Command | Purpose |
 |---------|---------|
 | `firm-app` | Web server (API, built frontend, map) |
-| `firm-roster` | Import, list, compare and activate 인원배정 lists |
+| `firm-roster` | Import, list, compare and activate 인원배정 lists; find and fetch the yearly list on 병역일터; save its designated-firm directory |
+| `firm-list` | Read any list of firms (CSV, TSV, XLSX, JSON, PDF), split names and addresses, summarise it |
+| `firm-hiring` | Crawl job postings, label 직무·역량, print statistics |
 | `firm-filter` | Location filter over the active list |
 | `firm-summarize` | Search, summarize and segment |
 | `firm-segment` | Segment firms summarized before segmentation existed |
@@ -354,10 +414,11 @@ checkout. More detail per engine: [docs/ENGINES_GUIDE.md](docs/ENGINES_GUIDE.md)
 | `/api/rosters/compare` | GET | `?base=&target=`: firms added, removed and kept |
 | `/api/rosters/compare.csv` | GET | Same, one side (`part=added\|removed`) as CSV |
 | `/api/rosters/<name>/download` | GET | Download a list |
-| `/api/results/summary` | GET | Firm counts per category, sub-field and 사람인 업종, for firms on the active list |
+| `/api/results/summary` | GET | Firm counts per category, sub-field and 사람인 업종, for firms on the active list, and `overview.updated`: when profiles and postings were last refreshed |
 | `/api/results/<category_id>` | GET | Firms in a category with full summaries |
 | `/api/firms` | GET | Search across categories: `q`, `category`, `field`, `sector`, `vertical`, `business_model`, `job_industry`, `confidence`, `segmented`, and `roster` (`current` by default, `dropped` or `all`) |
 | `/api/firms/<category_id>/<firm_name>` | GET | One firm's `summary.md` and segmentation |
+| `/api/hiring` | GET | Crawled job postings, the boards they came from, and 직무·역량 statistics |
 | `/api/taxonomy` | GET | The segmentation taxonomy |
 | `/api/export.csv` | GET | Every firm as one CSV, each row labelled AI-generated |
 | `/api/llm/providers` | GET | Providers, whether each has a key, and the active one |
@@ -382,6 +443,10 @@ server memory and stop when the server exits.
   and the map to `frontend/static-site/` (git-ignored). Deploying it publishes
   them. Scraped pages and every key except the Kakao JavaScript key are never
   written.
+- **Job postings:** stored in `firm_results/_hiring/` without contact names,
+  phone numbers or e-mail addresses. The static site gets each posting's facts,
+  labels and link; its 담당업무·자격요건·우대사항 text stays local unless
+  `hiring.public_excerpts` is turned on.
 - **Kakao:** `KAKAO_JS_API_KEY` is sent to the browser, so restrict it to your
   domains in the Kakao console. `KAKAO_REST_API_KEY` stays on the server.
 - **Supabase:** `firm-supabase-sync` uploads summaries with the AI notice and
@@ -396,6 +461,8 @@ server memory and stop when the server exits.
 | [Deploying to Vercel](docs/VERCEL_DEPLOY.md) · [한국어](docs/VERCEL_DEPLOY.ko.md) | Publishing the read-only viewer |
 | [Engines guide](docs/ENGINES_GUIDE.md) | Every CLI engine, in English and Korean |
 | [Segmentation method](docs/segmentation.md) | The classification axes and how firms are told apart |
+| [Job postings](docs/HIRING.md) | Which job sites are suitable, the crawler, 직무·역량 analysis |
+| [List tools](docs/LIST_TOOLS.md) | Reading any list of firms; finding the yearly list on 병역일터 |
 | [Firm data format](docs/FIRM_DATA_FORMAT.md) | Using your own CSV of firms |
 | [Geocoding](docs/GEOCODING.md) · [Kakao Maps setup](docs/KOREAN_MAPS_SETUP.md) | Map coordinates and the Kakao keys |
 | [Supabase](docs/SUPABASE_SETUP.md) | Syncing results to a database |
@@ -406,7 +473,8 @@ server memory and stop when the server exits.
 
 ```
 src/firm_analyzer/
-  core/        filter, summarize, roster (명단), segmentation, export, parsers, geocoding
+  core/        filter, summarize, roster (명단), list parsing, segmentation, export, parsers, geocoding
+  hiring/      job-posting crawler, matching to the list, 직무·역량 labels (job_roles.yml)
   llm/         one interface over OpenAI, Claude, Gemini and GitHub Models
   web/         Flask API, job runner, static-site export, map template
   notice.py    the AI-generated notice and prompt content rules
