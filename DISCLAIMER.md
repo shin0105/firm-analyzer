@@ -21,7 +21,7 @@ Firm Analyzer가 만드는 **기업 요약과 세분류는 AI 언어 모델이 �
 
 ### 채용 공고
 
-채용 공고는 병무청 [병역일터](https://work.mma.go.kr)의 전문연구요원 채용공고와 한국산업기술진흥협회 [알앤디잡](https://www.rndjob.or.kr)의 공개 목록을 자동으로 읽어 온 것입니다.
+채용 공고는 병무청 [병역일터](https://work.mma.go.kr)의 전문연구요원 채용공고, 한국산업기술진흥협회 [알앤디잡](https://www.rndjob.or.kr)의 공개 목록, 그리고 명단 업체가 자기 홈페이지에 둔 채용 페이지를 자동으로 읽어 온 것입니다. 업체 채용 페이지는 각 사이트의 `robots.txt`를 따라 https로만 읽으며, 공고를 읽지 못한 업체에는 채용 페이지 링크만 둡니다.
 
 - 공고의 사실(제목, 업체, 기간, 조건)과 원문 링크를 옮깁니다. 담당자 이름, 전화번호, 이메일은 모으지 않습니다.
 - 읽어 온 뒤에 바뀌거나 마감된 공고가 있을 수 있습니다. 화면의 「데이터 기준」에 마지막으로 읽어 온 때가 나옵니다. 지원 전에 공고 원문과 업체에서 직접 확인하세요.
@@ -41,7 +41,7 @@ Firm Analyzer가 만드는 **기업 요약과 세분류는 AI 언어 모델이 �
 - `raw_search.json`에는 검색으로 수집한 웹 페이지 원문이 들어 있어 개인정보나 타인의 저작물이 포함될 수 있습니다. 공개 저장소나 공개 데이터베이스에 올리지 마세요. (`firm_results/`는 기본적으로 Git에서 제외됩니다.)
 - 결과를 공개 서비스로 제공한다면, 기업이 정정·삭제를 요청할 수 있는 연락 수단을 마련하고 요청을 받으면 해당 기업의 결과 폴더를 삭제하세요.
 - 사용하는 검색 API와 AI 제공자의 이용 약관을 따르세요.
-- 채용 공고를 수집해 공개한다면 각 게시판의 이용 약관과 `robots.txt`를 직접 확인하세요. 기본 설정은 공고 본문을 공개하지 않습니다([docs/HIRING.md](docs/HIRING.md)).
+- 채용 공고를 수집해 공개한다면 각 게시판과 채용 플랫폼의 이용 약관과 `robots.txt`를 직접 확인하세요. 기본 설정은 공고 본문을 공개하지 않습니다([docs/HIRING.md](docs/HIRING.md)).
 
 ### 정정·삭제 요청
 
@@ -70,7 +70,7 @@ The lists in `data/` are conversions of the 「전문연구요원 인원배정 �
 
 ### Job postings
 
-Job postings are read automatically from the public listings of [병역일터](https://work.mma.go.kr) (the Military Manpower Administration's board for designated firms) and [알앤디잡](https://www.rndjob.or.kr) (run by the Korea Industrial Technology Association).
+Job postings are read automatically from the public listings of [병역일터](https://work.mma.go.kr) (the Military Manpower Administration's board for designated firms) and [알앤디잡](https://www.rndjob.or.kr) (run by the Korea Industrial Technology Association), and from the careers pages the listed firms keep on their own websites. A firm's careers page is read over https only and under its site's `robots.txt`; where no posting could be read, the firm gets a link to its careers page only.
 
 - A posting's facts (title, firm, dates, conditions) and a link to the original are carried over. Contact names, phone numbers and e-mail addresses are not collected.
 - A posting may have changed or closed since it was read. Each page shows when the data was last read (「데이터 기준」). Check the original posting and the firm before applying.
@@ -90,7 +90,7 @@ If you run this tool or publish its output:
 - `raw_search.json` holds the text of scraped web pages and can contain personal data or third-party copyrighted material. Do not upload it to a public repository or a publicly readable database. (`firm_results/` is excluded from Git by default.)
 - If you publish results as a service, give companies a way to request corrections or removal, and delete that company's result folder when asked.
 - Follow the terms of service of the search API and AI providers you use.
-- If you crawl job postings and publish them, check each board's terms and `robots.txt` yourself. By default the postings' own text is not published ([docs/HIRING.md](docs/HIRING.md)).
+- If you crawl job postings and publish them, check the terms and `robots.txt` of each board and recruiting platform yourself. By default the postings' own text is not published ([docs/HIRING.md](docs/HIRING.md)).
 
 ### Correction and removal requests
 

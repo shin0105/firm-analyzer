@@ -10,6 +10,8 @@ DROPPED_BLOCKS = re.compile(r"<script.*?</script>|<style.*?</style>|<!--.*?-->",
 #: Inline images can be megabytes of base64; they carry no text.
 IMAGES = re.compile(r"<img\b[^>]*>", re.I)
 BLOCK_END = re.compile(r"<br\s*/?>|</(?:p|div|li|tr|h[1-6]|dd|dt|td|th|ul|ol|table|section)>", re.I)
+#: A block also starts a line: `<span>이런 일을 해요</span><ul><li>…` is a heading and its list.
+BLOCK_START = re.compile(r"<(?:p|div|li|tr|h[1-6]|dd|dt|ul|ol|dl|table|section|article)\b[^>]*>", re.I)
 TAG = re.compile(r"<[^>]+>")
 SESSION_ID = re.compile(r";jsessionid=[^?\"'#]*", re.I)
 
@@ -28,12 +30,17 @@ DECORATION = re.compile(r"^[\s\[\]【】<>〈〉《》「」『』()■□▶▷
 HEADINGS = {
     "duties": re.compile(
         r"담당\s*업무|주요\s*업무|업무\s*(?:내용|소개|안내)|수행\s*업무|직무\s*(?:내용|소개|설명)|하는\s*일|주요\s*역할"
-        r"|responsibilit|what you(?:'|’)?ll do|job description|key role", re.I),
+        r"|합류하시?면\s*(?:함께\s*)?(?:할|하게\s*될)\s*(?:업무|일)|이런\s*(?:일|업무)[을를]?\s*(?:합니다|해요|하게|함께|담당|수행)"
+        r"|key responsibilit\w*|roles? (?:and|&) responsibilit\w*|responsibilit\w*|what you(?:'|’)?ll (?:be doing|do)"
+        r"|what you will do|job description|key role|about the role|your role", re.I),
     "requirements": re.compile(
-        r"자격\s*(?:요건|사항|조건)|지원\s*자격|필수\s*(?:요건|사항|역량|조건|자격)|requirement|qualification"
-        r"|이런\s*분을?\s*(?:찾|원|기다)", re.I),
+        r"자격\s*(?:요건|사항|조건)|지원\s*자격|필수\s*(?:요건|사항|역량|조건|자격)|필요\s*(?:역량|경험|자격)"
+        r"|(?:basic|minimum|required|key) qualifications?|requirements?|qualifications?"
+        r"|who you are|what we(?:'|’)?re looking for|what you(?:'|’)?ll need|must[- ]haves?"
+        r"|이런\s*분들?(?:을|과)\s*(?:찾|원|기다|함께)|(?:경험|역량)이?\s*있는\s*분을?\s*(?:찾|원|기다)", re.I),
     "preferred": re.compile(
-        r"우대\s*(?:사항|요건|조건|역량)|preferred|nice to have|이런\s*분이?면\s*더", re.I),
+        r"우대\s*(?:사항|요건|조건|역량)|preferred (?:qualifications?|skills?|experiences?)|preferred|nice[- ]to[- ]haves?"
+        r"|bonus points?|pluses|이런\s*분들?이?라?면\s*더|(?:이런|다음)\s*(?:경험|역량)이?\s*(?:있다면|있으면)\s*더", re.I),
     "other": re.compile(
         r"전형\s*(?:절차|방법|안내)|채용\s*(?:절차|프로세스|과정)|근무\s*(?:조건|환경|지|형태|시간|처)|복리\s*후생|복지|혜택"
         r"|제출\s*서류|접수\s*(?:방법|기간)|지원\s*(?:방법|서류|절차)|기타\s*(?:사항|안내)|유의\s*사항|참고\s*사항"
@@ -41,6 +48,8 @@ HEADINGS = {
         r"|tech stack|benefit|process|about us", re.I),
 }
 MAX_HEADING = 24
+#: "주요 업무 (이런 업무를 수행합니다)": the words in brackets explain the heading and are not part of it.
+HEADING_NOTE = re.compile(r"(?<=\S)\s*[(（][^()（）]{2,40}[)）]?\s*$")
 MAX_ITEMS = 12
 MAX_ITEM_CHARS = 200
 
@@ -54,7 +63,7 @@ def to_lines(markup: str) -> list[str]:
     """The visible text of an HTML fragment, one block per line, blanks dropped."""
     markup = DROPPED_BLOCKS.sub(" ", markup)
     markup = IMAGES.sub(" ", markup)
-    markup = BLOCK_END.sub("\n", markup)
+    markup = BLOCK_START.sub("\n", BLOCK_END.sub("\n", markup))
     text = html.unescape(TAG.sub(" ", markup)).replace("\xa0", " ")
     lines = (" ".join(line.split()) for line in text.splitlines())
     return [line for line in lines if line]
@@ -76,15 +85,20 @@ def has_contact(text: str) -> bool:
 def heading_kind(line: str) -> Optional[str]:
     """duties | requirements | preferred | other when `line` is a section heading."""
     bare = DECORATION.sub("", DECORATION.sub("", line)).strip()
+    bare = HEADING_NOTE.sub("", bare).strip() or bare
     if not bare or len(bare) > MAX_HEADING:
         return None
+    best: Optional[tuple[int, str]] = None
     for kind, pattern in HEADINGS.items():
         match = pattern.search(bare)
         # The keyword has to be most of the line: "담당업무" is a heading, a sentence
         # that mentions 담당업무 is not.
         if match and len(bare) - (match.end() - match.start()) <= 10:
-            return kind
-    return None
+            # The word that comes first names the section: "Preferred Qualifications" is
+            # 우대사항, "자격요건 및 우대사항" is 자격요건.
+            if best is None or match.start() < best[0]:
+                best = (match.start(), kind)
+    return best[1] if best else None
 
 
 def clean_item(line: str) -> str:

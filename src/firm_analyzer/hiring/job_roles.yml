@@ -9,6 +9,11 @@
 #   - Roles: a hit in the title counts 3, in the board's own 직무 field 2, in the body 1
 #     (each keyword once per part). The highest total wins; a tie goes to the role
 #     listed first, so the order below is the tie-break. No hit at all gives `other`.
+#   - A role may have `title_keywords`. A posting whose title names one gets that role
+#     outright, whatever the rest says: an "AI Sales Manager" at an AI firm sells, and
+#     its text is full of the firm's technology. Keep these to words that name the job.
+#     (Not applied to a title that lists several jobs, or when only a [tag] in front
+#     of the title names the role and the job after it is another role's.)
 #   - Skills: `name` is what the site shows; `match` lists the spellings.
 #   - Tasks (업무 유형): what the job does, read from the posting's 담당업무 lines only.
 version: 1
@@ -59,7 +64,22 @@ roles:
   - id: planning
     name: 연구기획·사업·경영
     keywords: [연구기획, 연구 기획, 기술기획, 사업개발, 사업 개발, 사업기획, 전략기획, 신규사업, 마케팅, 영업,
-               기술경영, MOT, 총무, 인사팀, 인사 담당, HR, 회계, 재무, 경영지원, 기술영업, 구매, 품질관리, 사무직, 일반사무, SCM]
+               기술경영, MOT, 총무, 인사팀, 인사 담당, HR, 회계, 재무, 경영지원, 기술영업, 구매, 품질관리, 사무직, 일반사무, SCM,
+               Sales, Marketing, Business Development, Project Manager, Product Manager, 물류, 법무]
+    title_keywords: [영업, 세일즈, Sales, Pre-sales, Presales, 프리세일즈, Account Manager, Account Executive,
+                     마케팅, 마케터, Marketing, Marketer, 홍보, PR 매니저, 사업개발, 사업 개발, 사업기획, 사업 기획,
+                     Business Development, BD, 전략기획, 전략 기획, 사업전략, Strategy, 경영지원, 경영기획, 경영관리,
+                     HR, Human Resources, 인사팀, 인사 담당, 인사 매니저, 인사총무, 인사·총무, Recruiter, 리크루터, 채용 담당,
+                     총무, 재무, 회계, Finance, Accounting, 법무, Legal, 구매, 물류, SCM,
+                     Product Manager, Project Manager, Program Manager, Product Owner, PM, PO, PMO,
+                     프로덕트 매니저, 프로젝트 매니저, 서비스 기획, 상품 기획, 상품기획, 기획자, 연구기획, 연구 기획,
+                     Customer Success, Operations Manager, 운영 매니저, COO, CFO, CSO, 비서, Office Manager]
+  - id: design
+    name: 디자인
+    keywords: [디자이너, UX, UI/UX, UX/UI, 그래픽 디자인, 브랜드 디자인, 제품 디자인, 산업 디자인, Figma, BX]
+    title_keywords: [UX, UI/UX, UX/UI, BX, Product Designer, 프로덕트 디자이너, 제품 디자이너, UI 디자이너,
+                     그래픽 디자이너, Graphic Designer, 웹 디자이너, 웹디자이너, 브랜드 디자이너, Brand Designer,
+                     Visual Designer, 영상 디자이너, 콘텐츠 디자이너, 디자인팀, 산업 디자이너]
 
 # 역량: tools, methods and working skills a posting asks for.
 skills:
@@ -124,7 +144,7 @@ skills:
   - {name: NGS·생물정보학, group: 바이오·화학, match: [NGS, 생물정보학, Bioinformatics, 유전체 분석, 시퀀싱]}
   - {name: 동물 실험, group: 바이오·화학, match: [동물 실험, 동물실험, in vivo, 비임상]}
   - {name: 임상·인허가, group: 바이오·화학, match: [임상시험, 임상 시험, 인허가, 허가 등록, GCP, 식약처, FDA]}
-  - {name: GMP·GLP, group: 바이오·화학, match: [GMP, GLP, 밸리데이션, Validation]}
+  - {name: GMP·GLP, group: 바이오·화학, match: [GMP, GLP, 밸리데이션, Process Validation, Method Validation, Cleaning Validation]}
   - {name: 분석 기기, group: 바이오·화학, match: [HPLC, LC-MS, LC/MS, GC-MS, 질량분석, NMR, SEM, XRD, TEM, 기기분석, 기기 분석]}
   - {name: 유기합성, group: 바이오·화학, match: [유기합성, 유기 합성, 합성 연구, 의약화학]}
   - {name: 단백질·항체, group: 바이오·화학, match: [단백질 정제, 단백질 공학, 항체 개발, 항체 공학, 재조합 단백질]}

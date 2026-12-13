@@ -1,4 +1,4 @@
-import type { JobPosting } from './types';
+import type { CareersPage, JobPosting } from './types';
 
 /** `career` and `education` ids of a posting, as shown (`hiring/model.py`). */
 export const CAREER_LABELS: Record<string, string> = {
@@ -64,6 +64,20 @@ export function postingFacts(posting: JobPosting): string[] {
 /** Whether a posting carries its own sentences (the local app; the public snapshot leaves them out). */
 export function hasText(posting: JobPosting): boolean {
   return Boolean(posting.duties?.length || posting.requirements?.length || posting.preferred?.length);
+}
+
+/** The careers page found for one firm page, if any. */
+export function careersPageOf(pages: CareersPage[] | undefined, categoryId: string, name: string): CareersPage | undefined {
+  return pages?.find((page) => page.firms.some((firm) => firm.name === name && firm.category_id === categoryId));
+}
+
+/** "https://career.example.com/ko/home" as "career.example.com": enough to see where a link leads. */
+export function hostOf(url: string): string {
+  try {
+    return new URL(url).host.replace(/^www\./, '');
+  } catch {
+    return url;
+  }
 }
 
 /** Open postings of one firm page. */

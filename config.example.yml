@@ -81,6 +81,16 @@ hiring:
   # false: the published site shows each posting's facts, labels and link, and
   # the posting's own sentences stay on this machine.
   public_excerpts: false
+  # Also read the listed firms' own careers pages, found from each firm's
+  # recorded homepage (webpage.json). https only; robots.txt is obeyed.
+  careers: true
+  # high: only homepages recorded with high confidence. low: all of them; a
+  # wrong homepage would show another company's openings under the firm.
+  careers_min_confidence: high
+  # Firms' sites read at the same time (one request at a time per site).
+  careers_workers: 8
+  # Days before a firm's homepage is searched for its careers link again.
+  careers_recheck_days: 30
 search:
   query_template: '{firm_name} 채용 연구분야 사업내용'
   search_depth: advanced

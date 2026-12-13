@@ -333,6 +333,12 @@ def all_sources(include_general: bool = True) -> list:
 
 
 def source_info() -> list[dict]:
-    """Name, operator and address of each board, for the page that credits them."""
+    """Name, operator and address of each source, for the page that credits them.
+
+    The firms' own careers pages (hiring/careers.py) are one source with no address
+    of its own: each posting links to the firm's page.
+    """
+    from firm_analyzer.hiring.careers import CareersSource  # it imports this module
+
     return [{"id": source.id, "name": source.name, "operator": source.operator, "home": source.home}
-            for source in all_sources()]
+            for source in (*all_sources(), CareersSource)]

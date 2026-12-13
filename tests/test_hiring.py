@@ -203,6 +203,9 @@ def test_pages_become_lines_without_scripts_or_images():
     markup = ('<div>첫 줄<br/>둘째&nbsp;줄</div><script>var a = "숨김";</script><!-- 주석 -->'
               '<p>셋째 <b>줄</b></p><img src="data:image/png;base64,AAAA"><style>p{}</style>')
     assert text.to_lines(markup) == ["첫 줄", "둘째 줄", "셋째 줄"]
+    # A block starts a line as well as ending one: a heading in a span, then its list.
+    assert text.to_lines("<span>백엔드 엔지니어</span><div><span>이런 일을 해요</span><ul><li>API 개발</li><li>운영</li></ul></div>") == [
+        "백엔드 엔지니어", "이런 일을 해요", "API 개발", "운영"]
 
 
 @pytest.mark.parametrize("raw, expected", [
@@ -223,6 +226,23 @@ def test_scrub_removes_phone_numbers_and_addresses(raw, expected):
     ("2. 지원자격", "requirements"),
     ("우대사항", "preferred"),
     ("Requirements", "requirements"),
+    ("Minimum Qualifications", "requirements"),
+    ("Preferred Qualifications", "preferred"),  # the word that comes first names the section
+    ("자격요건 및 우대사항", "requirements"),
+    ("Key Responsibilities", "duties"),
+    ("What you'll do", "duties"),
+    ("합류하시면 함께 할 업무", "duties"),
+    ("이런 분과 함께하고 싶어요", "requirements"),
+    ("이런 경험이 있다면 더 좋아요", "preferred"),
+    ("주요 업무 (이런 업무를 수행합니다)", "duties"),  # the words in brackets explain the heading
+    ("자격 요건 (이런 분이 필요합니다)", "requirements"),
+    ("우대 사항 (이런 분은 꼭 모시고 싶습니다)", "preferred"),
+    ("[이런 업무를 담당합니다]", "duties"),
+    ("[이런 분들을 찾고 있습니다]", "requirements"),
+    ("[이런 분들이면 더 좋습니다]", "preferred"),
+    ("다음 경험이 있는 분을 찾고 있어요", "requirements"),
+    ("다음 경험이 있으면 더 좋아요", "preferred"),
+    ("Nice to have", "preferred"),
     ("전형절차", "other"),
     ("복리후생", "other"),
     ("담당업무를 수행하면서 여러 부서와 협업한 경험이 있는 분", None),  # a sentence, not a heading
@@ -322,6 +342,30 @@ def test_title_outweighs_the_body_and_ties_go_to_the_first_role():
     assert roles.classify_role("연구원 모집", "반도체", "AI 활용") == "semiconductor"
     # One hit each in the same place: the role listed first in job_roles.yml.
     assert roles.classify_role("AI 반도체 연구원") == "ai_data"
+
+
+@pytest.mark.parametrize("title, body, expected", [
+    # The job's name decides, whatever technology the rest of the posting talks about.
+    ("AI Sales Manager", "LLM, 딥러닝, 머신러닝 모델을 만드는 회사입니다", "planning"),
+    ("[물류운영] 물류운영팀 Manager", "로봇과 자동화 설비", "planning"),
+    ("Technical Product Manager", "백엔드, 클라우드, DevOps", "planning"),
+    ("HR 매니저 채용", "AI 인공지능", "planning"),
+    ("Product Designer - Web", "프론트엔드 개발자와 협업", "design"),
+    # A word that only resembles one is not a job name.
+    ("데이터 인사이트 분석가", "데이터 분석", "ai_data"),
+    ("RTL Designer", "Verilog 로 SoC 설계", "semiconductor"),
+    ("UI 개발자", "프론트엔드", "software"),
+    ("PM2.5 센서 연구원", "센서 신호처리", "electronics"),
+    # A [tag] names the department; the job after it is what counts.
+    ("[BD본부] 테크브릿지팀 DevOps 엔지니어", "쿠버네티스, 백엔드", "software"),
+    ("[PM] Junior AI SW Project Manager", "AI 인공지능 딥러닝", "planning"),
+    ("[영업] 수도권 담당 (신입)", "AI 인공지능 딥러닝", "planning"),
+    # A title that lists several jobs is scored as a whole.
+    ("2026 공개채용(서울연구소, ETC마케팅, 진천공장)", "의약품 제제 연구, 임상, 신약", "bio"),
+    ("Business Development Manager, CLO", "3D 시뮬레이션 엔진", "planning"),
+])
+def test_a_job_name_in_the_title_decides_the_role(title, body, expected):
+    assert roles.classify_role(title, "", body) == expected
 
 
 def test_extract_skills_matches_whole_latin_words():
@@ -575,9 +619,12 @@ def test_rndjob_posting_page_of_another_shape_is_refused():
                                     Posting(id="rndjob:9", source="rndjob", url="u", title="t", company="c"))
 
 
-def test_source_info_names_both_boards():
-    assert [(info["id"], info["name"]) for info in source_info()] == [("mma", "병역일터"), ("rndjob", "알앤디잡")]
-    assert all(info["home"].startswith("https://") and info["operator"] for info in source_info())
+def test_source_info_names_both_boards_and_the_firms_own_pages():
+    assert [(info["id"], info["name"]) for info in source_info()] == [
+        ("mma", "병역일터"), ("rndjob", "알앤디잡"), ("careers", "업체 채용 페이지")]
+    boards, own_pages = source_info()[:2], source_info()[2]
+    assert all(info["home"].startswith("https://") and info["operator"] for info in boards)
+    assert own_pages["home"] is None and own_pages["operator"] == "각 업체"
 
 
 # ---------------------------------------------------------------------------
@@ -1078,7 +1125,8 @@ def test_api_hiring_joins_postings_to_firm_pages(hiring_site):
     data = client.get("/api/hiring").get_json()
 
     assert data["fetched_at"] == NOW
-    assert [(s["id"], s["fetched_at"], s["kept"]) for s in data["sources"]] == [("mma", NOW, 3), ("rndjob", None, None)]
+    assert [(s["id"], s["fetched_at"], s["kept"]) for s in data["sources"]] == [
+        ("mma", NOW, 3), ("rndjob", None, None), ("careers", None, None)]
     assert data["roles"][0] == {"id": "ai_data", "name": "AI·데이터"} and data["roles"][-1]["id"] == "other"
     assert (data["stats"]["open"], data["stats"]["closed"], data["stats"]["listed_firms"]) == (3, 1, 1)
 
@@ -1094,7 +1142,7 @@ def test_api_hiring_is_empty_before_the_first_crawl(monkeypatch, tmp_path):
     monkeypatch.setattr(web, "load_config", lambda: config)
     data = web.app.test_client().get("/api/hiring").get_json()
     assert (data["fetched_at"], data["postings"], data["stats"]["open"]) == (None, [], 0)
-    assert len(data["sources"]) == 2
+    assert [source["id"] for source in data["sources"]] == ["mma", "rndjob", "careers"]
 
 
 def test_firm_rows_count_open_postings_and_the_summary_says_when_they_were_read(hiring_site):

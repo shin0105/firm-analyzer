@@ -40,6 +40,7 @@ from firm_analyzer.core.results import (
     snippet,
     summary_body,
 )
+from firm_analyzer.hiring import careers as hiring_careers
 from firm_analyzer.hiring import roles as hiring_roles
 from firm_analyzer.hiring import store as hiring_store
 from firm_analyzer.hiring.sources import source_info
@@ -566,7 +567,8 @@ def _roster_status(config: dict, firm_dir: Path) -> Optional[dict]:
 
 
 def hiring_payload(config: dict) -> dict:
-    """Everything the 채용 공고 views show: postings, the boards they came from, figures.
+    """Everything the 채용 공고 views show: postings, where they came from, figures, and
+    the careers page found for each firm (`careers_pages`, keyed like the firm pages).
 
     A posting's `firms` are turned from names on the list into the firm pages they
     open (`name` is the result folder, as in /api/firms). The posting's own
@@ -590,6 +592,12 @@ def hiring_payload(config: dict) -> dict:
         ]
         postings.append(row)
 
+    careers_pages = []
+    for page in hiring_careers.careers_pages(config):
+        firms = [pages[key] for key in dict.fromkeys(roster.firm_key(listed) for listed in page["firms"]) if key in pages]
+        if firms:  # a firm that left the list has no page to show the link on
+            careers_pages.append({**page, "firms": firms})
+
     states = stored.get("sources") or {}
     return {
         "fetched_at": stored["fetched_at"],
@@ -600,6 +608,7 @@ def hiring_payload(config: dict) -> dict:
         "roles": [{"id": role_id, "name": name} for role_id, name in hiring_roles.role_names().items()],
         "stats": hiring_store.statistics(stored["postings"]),
         "postings": postings,
+        "careers_pages": careers_pages,
     }
 
 

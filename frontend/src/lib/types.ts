@@ -155,16 +155,16 @@ export interface FirmListItem extends ResearchProvenance {
 
 /** One crawled job posting (see `hiring/model.py`). */
 export interface JobPosting {
-  /** "<board>:<the board's own number>". */
+  /** "<source>:<the source's own number>". */
   id: string;
-  /** A board id of `HiringResponse.sources`. */
+  /** A source id of `HiringResponse.sources`: a job board, or `careers` for a firm's own page. */
   source: string;
-  /** The posting on its board. */
+  /** The posting on its board or on the firm's careers page. */
   url: string;
   title: string;
   /** The firm as the board writes it. */
   company: string;
-  /** The board lists it as open to 전문연구요원. */
+  /** Open to 전문연구요원: listed so by a board, or said so by the posting on a firm's page. */
   senmun: boolean;
   posted: string | null;
   /** Null for 상시채용 and postings without a closing date. */
@@ -222,12 +222,24 @@ export interface HiringSource {
   id: string;
   name: string;
   operator: string;
-  home: string;
+  /** Null for the firms' own careers pages, which have no single address. */
+  home: string | null;
   /** Null until the board was read once. */
   fetched_at: string | null;
   ok: boolean | null;
   listed: number | null;
   kept: number | null;
+}
+
+/** The careers page found on a firm's homepage (`hiring/careers.py`). */
+export interface CareersPage {
+  /** The firm pages it belongs to. */
+  firms: { name: string; category_id: string }[];
+  url: string;
+  /** greetinghr | ninehire | recruiter | page: how its openings are read. */
+  platform: string;
+  /** Openings read from it by the last crawl; 0 when it has none or they could not be read. */
+  postings: number;
 }
 
 /** `GET /api/hiring` and `data/hiring.json`. */
@@ -245,6 +257,8 @@ export interface HiringResponse {
     roles: HiringRole[];
   };
   postings: JobPosting[];
+  /** Absent in data from before the firms' own pages were read. */
+  careers_pages?: CareersPage[];
 }
 
 /** Query parameters accepted by `GET /api/firms`; empty means "any". */

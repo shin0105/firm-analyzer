@@ -9,6 +9,11 @@ crawled, so they all go through here:
   contact address,
 - pages decoded as UTF-8 or CP949, whichever fits (older Korean sites use CP949).
 
+Crawlers that read many sites at once give each worker its own `fork()`. A fork
+with `shared_pace` waits between any two of its requests, whatever the host: for
+the sites of one hosting platform, which are one server behind many names.
+`https_only` refuses plain-http addresses and redirects to them.
+
 Nothing here logs in, sends cookies it was not given, or retries a refusal.
 """
 
@@ -64,6 +69,8 @@ class PoliteFetcher:
         retries: int = 1,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
+        shared_pace: bool = False,
+        https_only: bool = False,
     ):
         self.delay = max(0.0, float(delay))
         self.timeout = timeout
@@ -71,12 +78,32 @@ class PoliteFetcher:
         self.session = session or requests.Session()
         self.respect_robots = respect_robots
         self.retries = max(0, int(retries))
+        self.shared_pace = shared_pace
+        self.https_only = https_only
         self._sleep = sleep
         self._clock = clock
         self._last_request: dict[str, float] = {}
         self._robots: dict[str, Optional[RobotFileParser]] = {}
-        #: Requests sent, robots.txt included: what a run cost the sites.
-        self.requests_made = 0
+        self._own_requests = 0
+        self._forks: list["PoliteFetcher"] = []
+
+    @property
+    def requests_made(self) -> int:
+        """Requests sent by this fetcher and its forks, robots.txt included: what a run cost the sites."""
+        return self._own_requests + sum(child.requests_made for child in self._forks)
+
+    def fork(self, shared_pace: bool = False, timeout: Optional[float] = None,
+             retries: Optional[int] = None, https_only: Optional[bool] = None,
+             session: Optional[requests.Session] = None) -> "PoliteFetcher":
+        """A fetcher with the same manners and its own connection, for one worker thread."""
+        child = PoliteFetcher(
+            delay=self.delay, timeout=timeout or self.timeout, user_agent=self.user_agent, session=session,
+            respect_robots=self.respect_robots, retries=self.retries if retries is None else retries,
+            sleep=self._sleep, clock=self._clock, shared_pace=shared_pace,
+            https_only=self.https_only if https_only is None else https_only,
+        )
+        self._forks.append(child)
+        return child
 
     # -- robots.txt ---------------------------------------------------------
 
@@ -109,8 +136,11 @@ class PoliteFetcher:
 
     # -- requests -----------------------------------------------------------
 
+    def _pace_key(self, host: str) -> str:
+        return "*" if self.shared_pace else host
+
     def _wait(self, host: str) -> None:
-        last = self._last_request.get(host)
+        last = self._last_request.get(self._pace_key(host))
         if last is not None:
             remaining = self.delay - (self._clock() - last)
             if remaining > 0:
@@ -129,8 +159,8 @@ class PoliteFetcher:
             except requests.RequestException as exc:
                 response, error = None, exc
             finally:
-                self._last_request[host] = self._clock()
-                self.requests_made += 1
+                self._last_request[self._pace_key(host)] = self._clock()
+                self._own_requests += 1
             if response is not None and response.status_code not in RETRY_STATUS:
                 return response
             if attempt >= self.retries:
@@ -141,17 +171,32 @@ class PoliteFetcher:
             self._sleep(self.delay * 2 * attempt)
 
     def get_response(self, url: str, params: Optional[dict] = None) -> requests.Response:
-        """The response for `url`, after the robots.txt check; raises on a non-200 answer."""
+        """The response for `url`, after the robots.txt check; raises on a non-200 answer.
+
+        A redirect to another host is checked against that host's robots.txt too.
+        """
+        if self.https_only and urlsplit(url).scheme != "https":
+            raise FetchError(f"https 가 아닌 주소는 읽지 않습니다: {url}")
         if not self.allowed(url):
             raise RobotsDisallowed(f"robots.txt 가 이 주소의 수집을 허용하지 않습니다: {url}")
         response = self._send(url, params)
         if response.status_code != 200:
             raise FetchError(f"{urlsplit(url).netloc} 가 HTTP {response.status_code} 로 응답했습니다: {url}")
+        final = getattr(response, "url", None) or url
+        if self.https_only and urlsplit(final).scheme != "https":
+            raise FetchError(f"{urlsplit(url).netloc} 가 https 가 아닌 주소로 넘깁니다")
+        if urlsplit(final).netloc != urlsplit(url).netloc and not self.allowed(final):
+            raise RobotsDisallowed(f"robots.txt 가 이 주소의 수집을 허용하지 않습니다: {final}")
         return response
 
     def get(self, url: str, params: Optional[dict] = None) -> str:
         """The page at `url` as text."""
         return decode(self.get_response(url, params).content)
+
+    def get_page(self, url: str) -> tuple[str, str]:
+        """The page at `url` as (the address it was finally served from, its text)."""
+        response = self.get_response(url)
+        return getattr(response, "url", None) or url, decode(response.content)
 
     def get_bytes(self, url: str, params: Optional[dict] = None) -> bytes:
         """The file at `url`, for attachments such as the 인원배정 PDF."""

@@ -9,7 +9,7 @@ React + TypeScript (Vite) interface for the Flask API in `src/firm_analyzer/web`
 | 파이프라인 실행 | `/pipeline` | Run filter, summarize and segment as background jobs |
 | 인원배정 지도 | `/firms` | The map of listed firms (embeds Flask's `/map`) |
 | 요약 결과 보기 | `/summary` | Search and read firm summaries; a firm's page lists its job postings |
-| 채용 공고 | `/hiring` | Crawled job postings by 직무, with the skills and kinds of work each 직무 asks for (`components/PostingCard.tsx`, `lib/hiring.ts`; data from `firm-hiring crawl`) |
+| 채용 공고 | `/hiring` | Crawled job postings by 직무, with the skills and kinds of work each 직무 asks for (`components/PostingCard.tsx`, `lib/hiring.ts`; data from `firm-hiring crawl`). A firm's page also links to the careers page found for it (`careers_pages`). |
 | 설정 변경 | `/config` | Edit `config.yml` |
 | 이용 안내 | `/about` | What the AI-generated content is, and the disclaimer |
 

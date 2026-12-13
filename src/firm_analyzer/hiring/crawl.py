@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-"""`firm-hiring`: read the job boards, keep what belongs to the 인원배정 list, label it.
+"""`firm-hiring`: read the job boards and the firms' careers pages, keep what belongs
+to the 인원배정 list, label it.
 
-    firm-hiring crawl                  # both boards; details for the postings that are kept
+    firm-hiring crawl                  # both boards and the listed firms' own careers pages
     firm-hiring crawl --source mma     # 병역일터 only
+    firm-hiring crawl --source careers # the firms' careers pages only (hiring/careers.py)
     firm-hiring crawl --no-general     # skip 알앤디잡's general R&D listing
     firm-hiring crawl --dry-run        # list and match, write nothing, read no posting page
     firm-hiring stats                  # 직무 and 역량 figures of the stored postings
     firm-hiring relabel                # apply an edited job_roles.yml without reading the boards
     firm-hiring show 빅밸류            # one firm's postings, with their text
-    firm-hiring sources                # the boards and when each was last read
+    firm-hiring sources                # the sources and when each was last read
+    firm-hiring sites                  # the careers page found for each listed firm
 
 What is kept: every posting a board marks as open to 전문연구요원, and any other
 posting of a firm on the active list. A posting's own page is read once; later
@@ -26,10 +29,10 @@ from typing import Callable, Iterable, Optional
 from firm_analyzer.config import load_config
 from firm_analyzer.core import roster
 from firm_analyzer.core.roster import firm_key
-from firm_analyzer.hiring import roles, store
+from firm_analyzer.hiring import careers, roles, store
 from firm_analyzer.hiring.match import FirmMatcher, load_aliases
 from firm_analyzer.hiring.model import CAREERS, EDUCATIONS, TEXT_FIELDS, Posting
-from firm_analyzer.hiring.sources import SourceError, all_sources
+from firm_analyzer.hiring.sources import SourceError, all_sources, source_info
 from firm_analyzer.utils.polite_fetch import FetchError, PoliteFetcher
 
 DETAIL_MODES = ("relevant", "none")
@@ -68,9 +71,13 @@ def relabel(config: dict) -> dict:
         if posting.detailed and not any(getattr(posting, name) for name in TEXT_FIELDS):
             skipped += 1
             continue
-        before = (posting.role, posting.skills, posting.tasks)
+        before = (posting.role, posting.skills, posting.tasks, posting.senmun)
         label(posting)
-        changed += before != (posting.role, posting.skills, posting.tasks)
+        if posting.source == careers.SOURCE_ID:
+            # A board says which postings are for 전문연구요원; on a firm's page it is read
+            # from the posting, by a rule that can change like the labels do.
+            posting.senmun = careers.marks_senmun(posting)
+        changed += before != (posting.role, posting.skills, posting.tasks, posting.senmun)
     stored["postings"] = [posting.to_dict() for posting in postings]
     if postings:
         store.save_store(config, stored)
@@ -83,6 +90,19 @@ def listed_names(config: dict) -> list[str]:
     return [row["업체명"] for row in index.current.values()] if index else []
 
 
+def sources_for(config: dict, include_general: Optional[bool] = None) -> list:
+    """The sources a crawl reads: the boards, then the firms' own careers pages unless
+    `hiring.careers` is off."""
+    if include_general is None:
+        include_general = bool(store.settings(config)["include_general"])
+    found = all_sources(include_general)
+    if careers.settings(config)["careers"]:
+        own_pages = careers.CareersSource.from_config(config)
+        if own_pages.sites:  # no firm has a homepage on record: nothing to read
+            found.append(own_pages)
+    return found
+
+
 def crawl(
     config: dict,
     sources: Optional[Iterable] = None,
@@ -92,13 +112,20 @@ def crawl(
     limit: Optional[int] = None,
     dry_run: bool = False,
     progress: Callable[[str], None] = print,
+    rediscover: bool = False,
 ) -> dict:
-    """Read the boards and update the store. Returns the store, with a `report` of the run."""
+    """Read the sources and update the store. Returns the store, with a `report` of the run.
+
+    A source may read its posting pages itself while it lists (the careers pages do,
+    several sites at a time). It is then told beforehand what is stored and how much
+    it may read (`prepare`), `limit` counts its sites rather than its postings, and
+    what it learnt about the sites is saved afterwards (`save`).
+    """
     if details not in DETAIL_MODES:
         raise ValueError(f"details must be one of {', '.join(DETAIL_MODES)}")
     options = store.settings(config)
     fetcher = fetcher or PoliteFetcher(delay=float(options["delay_seconds"]))
-    sources = list(sources) if sources is not None else all_sources(bool(options["include_general"]))
+    sources = list(sources) if sources is not None else sources_for(config)
     matcher = FirmMatcher(listed_names(config), load_aliases())
     previous = store.load_postings(config)
     known = {posting.id: posting for posting in previous}
@@ -111,6 +138,10 @@ def crawl(
     for source in sources:
         entry = {"fetched_at": now, "ok": False, "listed": 0, "kept": 0, "error": None}
         report["sources"][source.id] = entry
+        own_pace = hasattr(source, "prepare")
+        if own_pace:
+            source.prepare(known, refresh=refresh_details, read_pages=details == "relevant" and not dry_run,
+                           limit=limit, rediscover=rediscover)
         try:
             listed = source.list(fetcher, progress)
         except (FetchError, SourceError) as exc:
@@ -121,10 +152,11 @@ def crawl(
 
         kept = []
         for posting in listed:
-            posting.firms = matcher.match(posting.company)
+            # A careers page comes with the firms it belongs to; a board gives a name to match.
+            posting.firms = matcher.match(posting.company) or posting.firms
             if posting.senmun or posting.firms:
                 kept.append(posting)
-        if limit is not None:
+        if limit is not None and not own_pace:
             kept = kept[:limit]
         entry["kept"] = len(kept)
         progress(f"{source.name}: {len(listed)}건 중 {len(kept)}건을 남깁니다 "
@@ -139,7 +171,7 @@ def crawl(
                     setattr(posting, name, getattr(old, name))
                 for name in ("career", "education", "employment", "location", "field", "company"):
                     setattr(posting, name, getattr(old, name) or getattr(posting, name))
-                posting.firms = matcher.match(posting.company)
+                posting.firms = matcher.match(posting.company) or posting.firms
                 continue
             body = ""
             if details == "relevant" and not dry_run:
@@ -150,11 +182,16 @@ def crawl(
                     posting.firms = matcher.match(posting.company) or posting.firms
                 except (FetchError, SourceError) as exc:
                     report["detail_failures"].append({"id": posting.id, "error": str(exc)})
-                progress(f"[{number}/{total}] {source.name}: {posting.company} · {posting.title}")
+                if not own_pace:
+                    progress(f"[{number}/{total}] {source.name}: {posting.company} · {posting.title}")
             label(posting, body)
         found.extend(kept)
         entry["ok"] = True
         reached.add(source.id)
+        if own_pace:
+            entry["sites"] = source.summary()
+            if not dry_run:
+                source.save(config)
 
     postings = store.merge(previous, found, reached, now, int(options["retain_days"]))
     sources_state = {**stored.get("sources", {}), **{
@@ -215,19 +252,47 @@ def _print_posting(posting: dict, names: dict) -> None:
     print(f"  {posting['url']}")
 
 
+def _print_sites(config: dict, missing: bool) -> int:
+    sites = careers.load_sites(config)
+    if not sites:
+        print("No listed firm has a homepage on record (webpage.json in its result folder).", file=sys.stderr)
+        return 1
+    checked = [site for site in sites if site.checked_at]
+    if not checked:
+        print("No careers page looked for yet. Run: firm-hiring crawl --source careers", file=sys.stderr)
+        return 1
+    if missing:
+        rows = [site for site in checked if not site.careers_url]
+        for site in rows:
+            print(f"{site.company:<24} {site.homepage}  {site.error or '채용 링크 없음'}")
+        print(f"\n{len(rows)} of {len(checked)} homepages without a careers page.")
+        return 0
+    rows = [site for site in checked if site.careers_url]
+    for site in rows:
+        kind = careers.PLATFORMS.get(site.platform or "page", site.platform)
+        note = f"공고 {site.postings}건" if site.postings else (site.error or "읽힌 공고 없음")
+        print(f"{site.company:<24} {kind:<22} {note:<14} {site.careers_url}")
+    print(f"\n{len(rows)} of {len(checked)} homepages have a careers page; "
+          f"{sum(site.postings > 0 for site in rows)} with open postings read.")
+    return 0
+
+
 def main(argv: Optional[list] = None) -> int:
     parser = argparse.ArgumentParser(description="Crawl and analyse job postings of the firms on the 인원배정 list")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    run = sub.add_parser("crawl", help="Read the boards and update firm_results/_hiring/postings.json")
-    run.add_argument("--source", nargs="+", choices=[source.id for source in all_sources()],
-                     help="Boards to read (default: all)")
+    run = sub.add_parser("crawl", help="Read the sources and update firm_results/_hiring/postings.json")
+    run.add_argument("--source", nargs="+", choices=[*(source.id for source in all_sources()), careers.SOURCE_ID],
+                     help="Sources to read (default: all)")
     run.add_argument("--no-general", action="store_true",
                      help="Skip 알앤디잡's general R&D listing (keeps only its 전문연구요원 listing)")
     run.add_argument("--details", choices=DETAIL_MODES, default="relevant",
                      help="relevant: read the page of each kept posting once (default). none: list pages only")
     run.add_argument("--refresh-details", action="store_true", help="Read posting pages again even if stored")
-    run.add_argument("--limit", type=int, default=None, help="Keep at most N postings per board (for a trial run)")
+    run.add_argument("--limit", type=int, default=None,
+                     help="For a trial run: keep at most N postings per board, read at most N firms' careers pages")
+    run.add_argument("--rediscover", action="store_true",
+                     help="Look for every firm's careers link again instead of trusting the stored one")
     run.add_argument("--delay", type=float, default=None, help="Seconds between requests (default: hiring.delay_seconds)")
     run.add_argument("--dry-run", action="store_true", help="List and match only; read no posting page, write nothing")
 
@@ -239,7 +304,10 @@ def main(argv: Optional[list] = None) -> int:
     show = sub.add_parser("show", help="The stored postings of one firm, with their text")
     show.add_argument("firm", help="A firm name, or part of one")
 
-    sub.add_parser("sources", help="The boards and when each was last read")
+    sub.add_parser("sources", help="The sources and when each was last read")
+
+    sites = sub.add_parser("sites", help="The careers page found for each listed firm")
+    sites.add_argument("--missing", action="store_true", help="The firms without one instead, and why")
 
     args = parser.parse_args(argv)
     config = load_config()
@@ -247,13 +315,26 @@ def main(argv: Optional[list] = None) -> int:
     if args.command == "crawl":
         options = store.settings(config)
         include_general = bool(options["include_general"]) and not args.no_general
-        chosen = [source for source in all_sources(include_general) if not args.source or source.id in args.source]
+        chosen = [source for source in sources_for(config, include_general)
+                  if not args.source or source.id in args.source]
+        if not chosen:
+            print("Nothing to read: `hiring.careers` is off in config.yml.", file=sys.stderr)
+            return 1
         delay = args.delay if args.delay is not None else float(options["delay_seconds"])
         if not listed_names(config):
             print("Warning: no 인원배정 list in data/, so only 전문연구요원 postings are kept.", file=sys.stderr)
         result = crawl(config, chosen, PoliteFetcher(delay=delay), details=args.details,
-                       refresh_details=args.refresh_details, limit=args.limit, dry_run=args.dry_run)
+                       refresh_details=args.refresh_details, limit=args.limit, dry_run=args.dry_run,
+                       rediscover=args.rediscover)
         report = result["report"]
+        for entry in report["sources"].values():
+            found = entry.get("sites")
+            if found:
+                kinds = ", ".join(f"{careers.PLATFORMS.get(kind, kind)} {count}"
+                                  for kind, count in sorted(found["platforms"].items(), key=lambda item: -item[1]))
+                print(f"Careers pages: {found['sites']} firms' homepages, {found['with_careers_page']} with a "
+                      f"careers page ({kinds}), {found['with_postings']} with open postings, "
+                      f"{found['unreachable']} homepages not readable")
         for failure in report["detail_failures"]:
             print(f"Warning: {failure['id']}: {failure['error']}", file=sys.stderr)
         failed = [source_id for source_id, entry in report["sources"].items() if not entry["ok"]]
@@ -269,6 +350,9 @@ def main(argv: Optional[list] = None) -> int:
               + (f", {result['skipped']} left as they were (no sections stored; "
                  "use `firm-hiring crawl --refresh-details`)" if result["skipped"] else ""))
         return 0
+
+    if args.command == "sites":
+        return _print_sites(config, args.missing)
 
     stored = store.load_store(config)
     if not stored["postings"] and args.command != "sources":
@@ -295,12 +379,17 @@ def main(argv: Optional[list] = None) -> int:
         for posting in hits:
             _print_posting(posting, names)
     elif args.command == "sources":
-        for source in all_sources():
-            state = stored["sources"].get(source.id) or {}
+        for source in source_info():
+            state = stored["sources"].get(source["id"]) or {}
             when = state.get("fetched_at") or "아직 읽지 않음"
             detail = f"{state.get('kept', 0)}건 보관 / {state.get('listed', 0)}건 게시" if state else ""
-            print(f"{source.id:8} {source.name} ({source.operator})  {when}  {detail}")
-            print(f"{'':8} {source.home}")
+            print(f"{source['id']:8} {source['name']} ({source['operator']})  {when}  {detail}")
+            if source["home"]:
+                print(f"{'':8} {source['home']}")
+            found = state.get("sites")
+            if found:
+                print(f"{'':8} 홈페이지 {found['sites']}곳 중 채용 페이지 {found['with_careers_page']}곳, "
+                      f"공고가 있는 곳 {found['with_postings']}곳 (firm-hiring sites)")
             if state.get("error"):
                 print(f"{'':8} 마지막 오류: {state['error']}")
     return 0

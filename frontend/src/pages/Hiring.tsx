@@ -456,9 +456,13 @@ export default function Hiring() {
               {data.sources.map((source, index) => (
                 <span key={source.id}>
                   {index > 0 && ' · '}
-                  <a className="link" href={source.home} target="_blank" rel="noopener noreferrer">
-                    {source.name}
-                  </a>{' '}
+                  {source.home ? (
+                    <a className="link" href={source.home} target="_blank" rel="noopener noreferrer">
+                      {source.name}
+                    </a>
+                  ) : (
+                    source.name
+                  )}{' '}
                   ({source.operator}
                   {source.fetched_at ? `, ${formatStamp(source.fetched_at)} 수집` : ', 아직 수집 전'})
                 </span>

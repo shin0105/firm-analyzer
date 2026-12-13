@@ -32,7 +32,7 @@ import Markdown from '../components/Markdown';
 import Highlight from '../components/Highlight';
 import { AiLine } from '../components/AiNotice';
 import PostingCard from '../components/PostingCard';
-import { formatStamp, postingsOf, todayInKorea } from '../lib/hiring';
+import { careersPageOf, formatStamp, hostOf, postingsOf, todayInKorea } from '../lib/hiring';
 
 /** How long typing must pause before the search reaches the URL and the API. */
 const SEARCH_DEBOUNCE_MS = 250;
@@ -258,13 +258,37 @@ function DroppedNotice({
   );
 }
 
-/** The firm's job postings from the last crawl, under its facts. Nothing when it has none. */
+/**
+ * The firm's job postings from the last crawl, under its facts, and the way to its
+ * own careers page. Nothing when it has neither.
+ */
 function FirmPostings({ categoryId, name }: { categoryId: string; name: string }) {
   const hiring = useAsync(() => getHiring()).data;
   const today = useMemo(() => todayInKorea(), []);
   if (!hiring) return null;
   const postings = postingsOf(hiring.postings, categoryId, name);
-  if (postings.length === 0) return null;
+  const careersPage = careersPageOf(hiring.careers_pages, categoryId, name);
+  if (postings.length === 0 && !careersPage) return null;
+  const careersLink = careersPage && (
+    <a className="link" href={careersPage.url} target="_blank" rel="noopener noreferrer">
+      {hostOf(careersPage.url)}
+      <ArrowUpRight className="ml-0.5 inline align-[-2px]" size={13} strokeWidth={2} aria-hidden="true" />
+      <span className="visually-hidden"> (새 창)</span>
+    </a>
+  );
+  if (postings.length === 0) {
+    // The page was found but no opening could be read from it: the link is still the way in.
+    return (
+      <section aria-labelledby="firm-postings-heading" className="border-t border-line pt-4">
+        <h3 id="firm-postings-heading" className="text-[15px] font-bold">
+          채용 공고
+        </h3>
+        <p className="mt-1 text-[13px] leading-relaxed text-ink-2">
+          읽어 온 공고는 없어요. 업체 채용 페이지에서 직접 확인하세요: {careersLink}
+        </p>
+      </section>
+    );
+  }
   const roleNames = new Map(hiring.roles.map((role) => [role.id, role.name]));
   const sourceNames = new Map(hiring.sources.map((source) => [source.id, source.name]));
   const open = postings.filter((posting) => posting.open).length;
@@ -281,6 +305,7 @@ function FirmPostings({ categoryId, name }: { categoryId: string; name: string }
           </Link>
         </span>
       </div>
+      {careersLink && <p className="caption mt-1">업체 채용 페이지 {careersLink}</p>}
       <ul className="divide-y divide-line">
         {postings.map((posting) => (
           <li key={posting.id}>

@@ -62,11 +62,28 @@ unreachable board left alone), statistics, the crawl against fake boards
 posting counts on firm rows, and the static export leaving the postings' text
 out unless `hiring.public_excerpts` is set.
 
+### test_careers.py
+The reader of the listed firms' own careers pages (`firm-hiring crawl --source
+careers`), with no network: which firms are read (trusted homepage, one site
+per company, no universities), ranking the careers links of a homepage, the
+readers for greetinghr, ninehire, recruiter.co.kr and firms' own pages from
+fixtures in their shape (also a list on another page of the site, openings
+linked one by one from a firm's page, a sitemap without postings), what is
+refused as not an open posting (closed, past its deadline, stale, talent pools
+and referral schemes), 전문연구요원 read from a posting's own
+requirements only, the per-site registry (known postings and refused links not
+opened again, a failing site keeping its postings), sites read in parallel, and
+the crawl, `/api/hiring` (`careers_pages`) and `firm-hiring sites` on top.
+
 ### test_polite_fetch.py
 The crawlers' HTTP client: robots.txt read once per site and obeyed, the pause
 between two requests to the same site, one retry on a server error and none on
 a refusal, error messages that carry no query, the replaceable User-Agent, and
-UTF-8 or CP949 decoding. A fake session and clock, so no network and no waiting.
+UTF-8 or CP949 decoding. For reading many sites at once: forks that keep the
+manners and add up their requests, one shared pace for the sites of a hosting
+platform, https only (plain http and redirects to it refused), and a redirect to
+another site checked against that site's robots.txt. A fake session and clock,
+so no network and no waiting.
 
 ### test_listparse.py
 `firm-list`: reading CSV (UTF-8, CP949), TSV, JSON, XLSX and PDF lists, finding

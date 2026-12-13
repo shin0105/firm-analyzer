@@ -18,6 +18,8 @@ OTHER_ROLE = {"id": "other", "name": "기타"}
 #: How much a keyword counts by where it stands in the posting.
 TITLE_WEIGHT, FIELD_WEIGHT, BODY_WEIGHT = 3, 2, 1
 HANGUL = re.compile(r"[가-힣]")
+#: "[BD본부] DevOps 엔지니어": tags in front of a title name the department, not the job.
+LEAD_TAGS = re.compile(r"^\s*(?:[\[【][^\]】]{1,30}[\]】]\s*)+")
 
 
 class RolesError(ValueError):
@@ -49,6 +51,7 @@ def load_roles(path: Optional[str] = None) -> dict:
         roles.append({
             "id": role["id"], "name": role.get("name", role["id"]),
             "patterns": [keyword_pattern(str(keyword)) for keyword in role["keywords"]],
+            "title_patterns": [keyword_pattern(str(keyword)) for keyword in role.get("title_keywords") or []],
         })
     for skill in data.get("skills") or []:
         if not skill.get("name") or not skill.get("match"):
@@ -84,9 +87,26 @@ def skill_groups(path: Optional[str] = None) -> dict[str, str]:
 
 
 def classify_role(title: str, field: str = "", body: str = "", path: Optional[str] = None) -> str:
-    """The id of the role a posting mentions most; `other` when it mentions none."""
+    """The id of the role a posting mentions most; `other` when it mentions none.
+
+    A role whose `title_keywords` the title names wins outright (the first such role
+    in the file): those are job names, which the rest of a posting cannot outvote.
+    Two kinds of title are scored instead: one that lists several jobs ("연구소,
+    마케팅, 공장 채용"), and one where only a [tag] in front names the role while the
+    job after it is another role's ("[BD본부] DevOps 엔지니어").
+    """
+    known = load_roles(path)["roles"]
+    rest = LEAD_TAGS.sub("", title).strip()
+    for role in known if title.count(",") < 2 else []:
+        if not any(pattern.search(title) for pattern in role["title_patterns"]):
+            continue
+        tag_only = rest and not any(pattern.search(rest) for pattern in role["title_patterns"])
+        if tag_only and any(pattern.search(rest) for other in known if other is not role
+                            for pattern in other["patterns"]):
+            break
+        return role["id"]
     best, best_score = OTHER_ROLE["id"], 0
-    for role in load_roles(path)["roles"]:
+    for role in known:
         score = 0
         for pattern in role["patterns"]:
             score += TITLE_WEIGHT * bool(pattern.search(title))

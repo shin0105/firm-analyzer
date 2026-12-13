@@ -19,9 +19,11 @@ from firm_analyzer.utils.polite_fetch import (  # noqa: E402
 
 
 class Response:
-    def __init__(self, status=200, body=""):
+    def __init__(self, status=200, body="", url=None):
         self.status_code = status
         self.content = body if isinstance(body, bytes) else body.encode("utf-8")
+        #: Where the answer finally came from, when the site redirected.
+        self.url = url
 
 
 class Session:
@@ -159,3 +161,55 @@ def test_pages_are_decoded_as_utf8_or_cp949_and_files_stay_bytes():
                             f"{SITE}/file.pdf": Response(200, b"%PDF-1.7 \xff")}, respect_robots=False)
     assert client.get(f"{SITE}/old") == "병역일터"
     assert client.get_bytes(f"{SITE}/file.pdf") == b"%PDF-1.7 \xff"
+
+
+# ---------------------------------------------------------------------------
+# Many sites at once: forks, a shared pace, https only, redirects
+# ---------------------------------------------------------------------------
+
+def test_fork_keeps_the_manners_and_adds_up_the_requests():
+    client, _, clock = fetcher({f"{SITE}/a": Response(200, "a")}, delay=2.0, user_agent="test-agent", respect_robots=False)
+    other = Session({"https://firm.example/": Response(200, "home")})
+    child = client.fork(timeout=15, retries=0, https_only=True, session=other)
+    assert (child.delay, child.user_agent, child.timeout, child.retries, child.https_only) == (2.0, "test-agent", 15, 0, True)
+    assert child.respect_robots is False and not client.https_only
+    client.get(f"{SITE}/a")
+    assert child.get("https://firm.example/") == "home"
+    assert other.calls[0]["headers"]["User-Agent"] == "test-agent"
+    # What a run cost counts every worker's requests.
+    assert (child.requests_made, client.requests_made) == (1, 2)
+
+
+def test_shared_pace_waits_between_any_two_requests():
+    pages = {"https://a.platform.example/x": Response(200, "a"), "https://b.platform.example/y": Response(200, "b")}
+    client, _, clock = fetcher(pages, delay=1.5, respect_robots=False, shared_pace=True)
+    client.get("https://a.platform.example/x")
+    client.get("https://b.platform.example/y")  # another name of the same platform: it waits
+    assert clock.slept == [1.5]
+
+
+def test_https_only_refuses_plain_http_and_redirects_to_it():
+    client, session, _ = fetcher({
+        "https://firm.example/": Response(200, "home", url="http://firm.example/index.html"),
+        "https://safe.example/": Response(200, "home", url="https://www.safe.example/kr/"),
+        "https://www.safe.example/robots.txt": Response(404),
+    }, https_only=True)
+    with pytest.raises(FetchError) as refused:
+        client.get("http://firm.example/")
+    assert "https" in str(refused.value) and session.calls == []  # never requested
+    with pytest.raises(FetchError):
+        client.get("https://firm.example/")
+    assert client.get_page("https://safe.example/") == ("https://www.safe.example/kr/", "home")
+
+
+def test_a_redirect_to_another_site_is_checked_against_that_sites_robots():
+    client, _, _ = fetcher({
+        "https://firm.example/careers": Response(200, "jobs", url="https://jobs.platform.example/firm"),
+        "https://jobs.platform.example/robots.txt": Response(200, "User-agent: *\nDisallow: /\n"),
+        "https://firm.example/about": Response(200, "about", url="https://firm.example/kr/about"),
+    })
+    with pytest.raises(RobotsDisallowed):
+        client.get("https://firm.example/careers")
+    # The same site under another path needs no second check.
+    assert client.get_page("https://firm.example/about") == ("https://firm.example/kr/about", "about")
+

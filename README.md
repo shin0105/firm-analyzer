@@ -67,7 +67,7 @@ from this repository and hosted on Vercel. Nothing to install, no sign-in.
 | **개요** (`/`) | See how the summarized firms on the newest list split across areas, sub-fields (의료 AI, 비전 AI, 정보보안 …) and 사람인 업종, and how the 인원배정 list spreads across the regional 병무청 offices. Each row opens that group or region. **CSV 내려받기** downloads those firms as one CSV. |
 | **배정 지도** (`/firms`) | Browse the whole 인원배정 list on a map, filter by region, or search by name or address. Positions are estimated from addresses, so they are approximate. |
 | **업체 요약** (`/summary`) | Search firm names and summary text (press `/` on any page), narrow by area, sub-field, 사람인 업종 or technology vertical, then open a firm to read its summary and the sources it was built from. Search terms are highlighted in the list and the summary. **지도에서 보기** opens the firm on the map. Firms that were only on an earlier list are left out; the **빠진 업체** link shows them, struck through. |
-| **채용 공고** (`/hiring`) | Open job postings of the listed firms and of the boards' 전문연구요원 sections, grouped by 직무. Pick a 직무 to see which skills its postings ask for, what work they describe, and the degree and experience they accept. Each posting links to the original. Firms with open postings carry a **채용** badge in 업체 요약, and a firm's page lists its postings. |
+| **채용 공고** (`/hiring`) | Open job postings of the listed firms (from two job boards and the firms' own careers pages) and of the boards' 전문연구요원 sections, grouped by 직무. Pick a 직무 to see which skills its postings ask for, what work they describe, and the degree and experience they accept. Each posting links to the original. Firms with open postings carry a **채용** badge in 업체 요약, and a firm's page lists its postings and links to its careers page. |
 | **이용 안내** (`/about`) | What the AI-written content is, its limits, and how to ask for a correction. |
 
 Searches are kept in the URL, so you can bookmark or share them, e.g.
@@ -114,10 +114,10 @@ flowchart TD
   the search results it was built from.
 - **Background jobs.** Filter, summarize and segment run as subprocesses with a
   live log, progress bar and cancel button.
-- **Job postings.** `firm-hiring crawl` reads 병역일터 and 알앤디잡, keeps the
-  postings of listed firms and those open to 전문연구요원, and labels each with a
-  직무, the skills it asks for and the kind of work, by keyword and without an
-  AI model. See [Job postings](#job-postings).
+- **Job postings.** `firm-hiring crawl` reads 병역일터, 알앤디잡 and the listed
+  firms' own careers pages, keeps the postings of listed firms and those open
+  to 전문연구요원, and labels each with a 직무, the skills it asks for and the kind
+  of work, by keyword and without an AI model. See [Job postings](#job-postings).
 - **Static publishing.** One command snapshots the read-only viewer so it can
   be hosted without a server.
 
@@ -302,24 +302,29 @@ gets approximate regional coordinates. See [docs/GEOCODING.md](docs/GEOCODING.md
 ## Job postings
 
 ```bash
-uv run firm-hiring crawl      # read 병역일터 and 알앤디잡 (about 5 minutes the first time)
+uv run firm-hiring crawl      # 병역일터, 알앤디잡 and the firms' careers pages (about 35 minutes the first time)
+uv run firm-hiring crawl --source mma rndjob   # the two boards only (about 5 minutes)
 uv run firm-hiring stats      # 직무, 역량 and 업무 유형 figures
 uv run firm-hiring show 빅밸류 # one firm's postings
+uv run firm-hiring sites      # the careers page found for each firm
 ```
 
-The crawl needs no key. It keeps a posting when its board marks it as open to
+The crawl needs no key. It reads two job boards, then goes from each listed
+firm's recorded homepage (`webpage.json`) to its careers page and reads the
+openings there. It keeps a posting when its board marks it as open to
 전문연구요원 or its firm is on the active list, stores it in
 `firm_results/_hiring/postings.json`, and the app shows it under **채용 공고**.
-A later crawl reads only postings it has not seen. Requests are paced and
-`robots.txt` is obeyed; contact names, phone numbers and e-mail addresses are
-never stored.
+A later crawl reads only postings it has not seen. Requests are paced,
+`robots.txt` is obeyed, firms' sites are read over https only, and contact
+names, phone numbers and e-mail addresses are never stored.
 
 `firm-export-site` publishes the postings' facts, labels and links, not their
 text. Run `firm-hiring crawl` before each export so the site's **데이터 기준**
 stays recent.
 
 [docs/HIRING.md](docs/HIRING.md) covers which job sites were considered and
-why these two, how postings are matched to the list, how the labels are made
+why these are used, how the firms' careers pages are found and read, how
+postings are matched to the list, how the labels are made
 (`src/firm_analyzer/hiring/job_roles.yml`), and the data format.
 
 ## Running the pipeline
@@ -418,7 +423,7 @@ checkout. More detail per engine: [docs/ENGINES_GUIDE.md](docs/ENGINES_GUIDE.md)
 | `/api/results/<category_id>` | GET | Firms in a category with full summaries |
 | `/api/firms` | GET | Search across categories: `q`, `category`, `field`, `sector`, `vertical`, `business_model`, `job_industry`, `confidence`, `segmented`, and `roster` (`current` by default, `dropped` or `all`) |
 | `/api/firms/<category_id>/<firm_name>` | GET | One firm's `summary.md` and segmentation |
-| `/api/hiring` | GET | Crawled job postings, the boards they came from, and 직무·역량 statistics |
+| `/api/hiring` | GET | Crawled job postings, where they came from, 직무·역량 statistics, and each firm's careers page |
 | `/api/taxonomy` | GET | The segmentation taxonomy |
 | `/api/export.csv` | GET | Every firm as one CSV, each row labelled AI-generated |
 | `/api/llm/providers` | GET | Providers, whether each has a key, and the active one |
@@ -461,7 +466,7 @@ server memory and stop when the server exits.
 | [Deploying to Vercel](docs/VERCEL_DEPLOY.md) · [한국어](docs/VERCEL_DEPLOY.ko.md) | Publishing the read-only viewer |
 | [Engines guide](docs/ENGINES_GUIDE.md) | Every CLI engine, in English and Korean |
 | [Segmentation method](docs/segmentation.md) | The classification axes and how firms are told apart |
-| [Job postings](docs/HIRING.md) | Which job sites are suitable, the crawler, 직무·역량 analysis |
+| [Job postings](docs/HIRING.md) | Which job sites are suitable, the crawler of boards and firms' careers pages, 직무·역량 analysis |
 | [List tools](docs/LIST_TOOLS.md) | Reading any list of firms; finding the yearly list on 병역일터 |
 | [Firm data format](docs/FIRM_DATA_FORMAT.md) | Using your own CSV of firms |
 | [Geocoding](docs/GEOCODING.md) · [Kakao Maps setup](docs/KOREAN_MAPS_SETUP.md) | Map coordinates and the Kakao keys |
@@ -474,7 +479,7 @@ server memory and stop when the server exits.
 ```
 src/firm_analyzer/
   core/        filter, summarize, roster (명단), list parsing, segmentation, export, parsers, geocoding
-  hiring/      job-posting crawler, matching to the list, 직무·역량 labels (job_roles.yml)
+  hiring/      job-posting crawler (boards, firms' careers pages), matching to the list, 직무·역량 labels (job_roles.yml)
   llm/         one interface over OpenAI, Claude, Gemini and GitHub Models
   web/         Flask API, job runner, static-site export, map template
   notice.py    the AI-generated notice and prompt content rules

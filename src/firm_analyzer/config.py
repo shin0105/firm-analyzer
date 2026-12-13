@@ -140,6 +140,13 @@ def get_default_config():
             "retain_days": 180,
             # Publish the postings' own sentences on the static site.
             "public_excerpts": False,
+            # Read the listed firms' own careers pages too (hiring/careers.py holds
+            # the same defaults): on/off, the homepage confidence needed ("high" or
+            # "low"), sites read at once, days before a careers link is looked for again.
+            "careers": True,
+            "careers_min_confidence": "high",
+            "careers_workers": 8,
+            "careers_recheck_days": 30,
         },
     }
 
